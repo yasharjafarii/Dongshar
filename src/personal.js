@@ -154,7 +154,7 @@ export async function personalRoute(ctx) {
       ),
       all(
         env,
-        "SELECT a.*,u.name FROM personal_activity a JOIN users u ON u.id=a.user_id WHERE a.account_id=? ORDER BY a.created_at DESC,a.rowid DESC LIMIT 100",
+        "SELECT a.*,COALESCE(a.imported_author,u.name) AS name FROM personal_activity a JOIN users u ON u.id=a.user_id WHERE a.account_id=? ORDER BY a.created_at DESC,a.rowid DESC LIMIT 100",
         id,
       ),
     ]);

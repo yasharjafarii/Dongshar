@@ -29,4 +29,8 @@ dongshar-cloudflare-v6.zip
 /yashar-logo/
 /playwright-report/
 /.upload-manifest.json
+/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 

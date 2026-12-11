@@ -99,9 +99,18 @@ export async function overview({ env, user, all }) {
       })),
       paymentsByGroup.get(gid) || [],
     );
-    const simplified = Object.fromEntries(
-      Object.entries(groupBalances).map(([c, b]) => [c, simplify(b)]),
-    );
+    const currencies = Object.keys(groupBalances);
+    const byMember = new Map();
+    for (const currency of currencies) {
+      for (const { sender, receiver, amount } of simplify(groupBalances[currency])) {
+        if (sender !== self.id && receiver !== self.id) continue;
+        const owedToSelf = receiver === self.id;
+        const peer = owedToSelf ? sender : receiver;
+        if (!byMember.has(peer)) byMember.set(peer, {});
+        const amounts = byMember.get(peer);
+        amounts[currency] = (amounts[currency] || 0) + (owedToSelf ? amount : -amount);
+      }
+    }
     for (const member of ps) {
       if (member.id === self.id) continue;
       const key = member.user_id
@@ -109,17 +118,8 @@ export async function overview({ env, user, all }) {
           : accountKeys.get(member.contact_id) ||
             "contact:" + (member.contact_id || gid + ":" + member.id),
         values = {};
-      for (const [c, b] of Object.entries(groupBalances))
-        values[c] = simplified[c].reduce(
-          (n, t) =>
-            n +
-            (t.receiver === self.id && t.sender === member.id
-              ? t.amount
-              : t.sender === self.id && t.receiver === member.id
-                ? -t.amount
-                : 0),
-          0,
-        );
+      const amounts = byMember.get(member.id);
+      for (const c of currencies) values[c] = amounts?.[c] || 0;
       if (member.removed && !Object.values(values).some(Boolean)) continue;
       const p = person(key, member.display_name);
       p.archived = false;

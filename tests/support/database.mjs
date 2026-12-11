@@ -35,7 +35,7 @@ export function environment() {
         db.exec("BEGIN");
         try {
           const r = [];
-          for (const q of queries) r.push(await q.run());
+          for (const q of queries) r.push(await (/^\s*SELECT\b/i.test(q.sql) ? q.all() : q.run()));
           db.exec("COMMIT");
           return r;
         } catch (e) {

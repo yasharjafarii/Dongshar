@@ -40,6 +40,11 @@ test("Jalali calendar, offline group friend and anonymous read-only statement", 
   await page.getByLabel("تاریخ (شمسی)", { exact: true }).fill("۱۴۰۳/۰۱/۰۱");
   await page.locator("[data-calendar=date]").click();
   await expect(page.getByRole("dialog", { name: "تقویم شمسی" })).toBeVisible();
+  const nextMonth = page.getByRole("button", { name: "ماه بعد" });
+  await nextMonth.focus();
+  await nextMonth.press("Enter");
+  await expect(nextMonth).toBeFocused();
+  await page.getByRole("button", { name: "ماه قبل" }).click();
   await page.screenshot({
     path: "test-results/v3-calendar.png",
     fullPage: true,
@@ -72,7 +77,7 @@ test("Jalali calendar, offline group friend and anonymous read-only statement", 
     .click();
   await page.getByRole("button", { name: "ساخت لینک فقط‌خواندنی" }).click();
   const link = await page
-    .getByLabel("لینک مشاهدهٔ صورتحساب", { exact: true })
+    .getByRole("textbox", { name: "لینک مشاهدهٔ صورتحساب", exact: true })
     .inputValue();
   const ctx = await browser.newContext({
       viewport: { width: 390, height: 844 },

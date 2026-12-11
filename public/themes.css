@@ -150,7 +150,7 @@
 [data-theme="dark"] .nav button {
   color: #acb8af;
 }
-[data-theme="dark"] .nav button.active {
+[data-theme="dark"] .nav button[aria-current] {
   background: #314433;
   color: #daf0c2;
 }
@@ -275,7 +275,7 @@
 [data-theme="dark"] input:focus,
 [data-theme="dark"] select:focus,
 [data-theme="dark"] textarea:focus {
-  outline-color: #3e543b;
+  outline-color: var(--green);
   border-color: #b2cd93;
 }
 [data-theme="dark"] .error {

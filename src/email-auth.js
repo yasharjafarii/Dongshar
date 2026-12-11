@@ -1,33 +1,5 @@
-export function mailReady(env) {
-  try {
-    const u = new URL(env.APP_URL);
-    return (
-      !!env.RESEND_API_KEY &&
-      !!env.EMAIL_FROM &&
-      u.protocol === "https:" &&
-      !u.username &&
-      !u.password &&
-      !u.search &&
-      !u.hash &&
-      u.pathname === "/"
-    );
-  } catch {
-    return false;
-  }
-}
-async function send(env, to, subject, text) {
-  const sender = env.MAILER ? env.MAILER.fetch.bind(env.MAILER) : fetch;
-  const r = await sender("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + env.RESEND_API_KEY,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ from: env.EMAIL_FROM, to: [to], subject, text }),
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!r.ok) throw Error("EMAIL_DELIVERY_FAILED");
-}
+import { mailReady, send } from "./mail.js";
+export { mailReady } from "./mail.js";
 async function notify(env, email) {
   if (!mailReady(env)) return;
   try {

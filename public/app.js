@@ -1,4 +1,5 @@
 import { createSecurityUI } from "./security.js";
+import { isAccountBackup, maxBackupBytes } from "./backup-format.js";
 import { createSettleAllUI } from "./settle-all.js";
 import { createItemsUI } from "./items.js";
 import { createOverviewUI } from "./overview.js";
@@ -26,8 +27,8 @@ const esc = (x) =>
         c
       ],
   );
-const num = (x) =>
-  new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 }).format(x);
+const numberFormat = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2 });
+const num = (x) => numberFormat.format(x);
 const money = (n, c = "IRT") =>
   `${num(n / 10 ** currencies[c].digits)} <small>${currencies[c].label}</small>`;
 const plain = (n, c) => String(n / 10 ** currencies[c].digits);
@@ -49,7 +50,7 @@ const paths = {
   wallet: "M3 6h17v14H3z M3 6V3h14v3 M16 11h5v5h-5z",
   check: "M5 12l4 4L19 6",
   close: "M6 6l12 12 M6 18L18 6",
-  menu: "M4 6h16 M4 12h16 M4 18h16",
+  more: "M4 5h6v6H4z M14 5h6v6h-6z M4 15h6v6H4z M14 15h6v6h-6z",
   logout: "M9 3H3v18h6 M10 12h11 M17 8l4 4-4 4",
   link: "M10 14l4-4 M8 16l-2 2a4 4 0 0 1-5-5l5-5a4 4 0 0 1 5 0 M16 8l2-2a4 4 0 0 1 5 5l-5 5a4 4 0 0 1-5 0",
   refresh: "M20 7a9 9 0 1 0 1 8 M20 2v6h-6",
@@ -160,6 +161,7 @@ function memberOptions(selected) {
     .join("");
 }
 function showModal(title, body) {
+  modal.setAttribute("aria-label", title);
   modal.innerHTML = `<div class="modal-head"><h2>${esc(title)}</h2><button class="iconbtn" data-action="close" aria-label="بستن">${icon("close")}</button></div><div class="modal-body">${body}</div>`;
   if (!modal.open) modal.showModal();
 }
@@ -266,6 +268,17 @@ function renderAuth() {
     recover = S.auth === "recover";
   app.innerHTML = `<div class="auth-theme">${peopleUI.themePicker()}</div><div class="auth-layout"><section class="auth-story"><div class="logo"><img src="/icon.svg" alt="">دنگشار</div><h1>خاطره‌ها مشترک،<br>حساب‌ها <em>روشن.</em></h1><p>برای سفرهای بی‌دغدغه، خانه‌های شلوغ و دورهمی‌هایی که دلت نمی‌خواهد تمام شوند.</p><div class="auth-art"><div class="between"><span>🌴 سفر آخر هفته</span><span class="pill">همه‌چیز مرتب است</span></div><div class="between"><span>سهم هر نفر</span><strong class="amount">۲۴۵٬۰۰۰ <small>تومان</small></strong></div><div class="flex">${avatar("س")}${avatar("م")}${avatar("ع")}<span class="small">حساب‌وکتاب ساده، دوستی ماندگار</span></div></div></section><section class="auth-form-wrap"><div class="auth-form"><h2>${signup ? "به دنگشار خوش آمدی" : recover ? "بازیابی حساب" : "دوباره سلام! 👋"}</h2><p>${signup ? "یک حساب بساز و دوستانت را دعوت کن." : recover ? "با کلید بازیابی، رمز جدیدی انتخاب کن." : "وارد شو؛ حساب‌وکتاب‌ها منتظرت هستند."}</p><form id="auth-form">${signup ? '<div class="field"><label for="name">نام شما</label><input id="name" name="name" autocomplete="name" maxlength="60" required placeholder="مثلاً یاشار"></div>' : ""}<div class="field"><label for="email">ایمیل</label><input id="email" name="email" type="email" autocomplete="email" dir="ltr" required placeholder="you@example.com"></div>${recover ? '<div class="field"><label for="recovery">کلید بازیابی</label><input id="recovery" name="recovery" dir="ltr" required></div>' : ""}<div class="field"><label for="password">${recover ? "رمز عبور جدید" : "رمز عبور"}</label><input id="password" name="password" type="password" minlength="10" maxlength="200" autocomplete="${signup || recover ? "new-password" : "current-password"}" required placeholder="حداقل ۱۰ نویسه"></div><div class="error" role="alert"></div><button type="submit" class="btn primary">${signup ? "ساخت حساب" : recover ? "تغییر رمز عبور" : "ورود به دنگشار"} ${icon("arrow")}</button></form><div class="switch">${signup ? "قبلاً ثبت‌نام کرده‌ای؟" : "تازه به جمع ما پیوستی؟"} <button data-action="auth-switch" data-value="${signup ? "login" : "register"}">${signup ? "ورود" : "ساخت حساب"}</button></div>${!signup ? '<div class="switch"><button data-action="auth-switch" data-value="recover">بازیابی با کلید اضطراری</button><button data-action="security-forgot">رمز را فراموش کرده‌ام؛ ارسال ایمیل</button></div>' : ""}<div class="divider">اول یک نگاهی بینداز</div><button class="btn secondary" data-action="demo">مشاهدهٔ نسخهٔ نمایشی ${icon("arrow")}</button><p class="help" style="text-align:center;margin-top:20px">فارسی، ساده و بدون تبلیغات</p><footer class="footer">این سایت و برنامه توسط یاشار جعفری ساخته شده است.</footer></div></section></div>`;
 }
+const secondaryViews = [
+  ["activity", "clock", "فعالیت‌ها"],
+  ["reports", "chart", "گزارش‌ها"],
+  ["settings", "settings", "تنظیمات"],
+];
+const navigationViews = [
+  ["home", "home", "نمای کلی", "خانه"],
+  ["people", "wallet", "دوستان و حساب‌ها", "دوستان"],
+  ["groups", "groups", "گروه‌های من", "گروه‌ها"],
+  ...secondaryViews,
+];
 function shell() {
   const titles = {
     home: "نمای کلی",
@@ -277,21 +290,15 @@ function shell() {
     reports: "گزارش هزینه‌ها",
     settings: "تنظیمات",
   };
-  app.innerHTML = `<aside class="sidebar"><div class="logo"><img src="/icon.svg" alt="">دنگشار</div><nav class="nav">${[
-    ["home", "home", "نمای کلی"],
-    ["people", "wallet", "دوستان و حساب‌ها"],
-    ["groups", "groups", "گروه‌های من"],
-    ["activity", "clock", "فعالیت‌ها"],
-    ["reports", "chart", "گزارش‌ها"],
-    ["settings", "settings", "تنظیمات"],
-  ]
-    .map(
-      ([v, i, t]) =>
-        `<button data-action="view" data-value="${v}" class="${S.view === v ? "active" : ""}">${icon(i)}${t}</button>`,
-    )
-    .join(
-      "",
-    )}</nav><div class="between side-heading"><span>گروه‌های شما</span><button data-action="new-group" aria-label="گروه جدید">${icon("plus")}</button></div><div style="overflow:auto;max-height:25vh;min-height:48px;flex-shrink:0">${
+  const section = ({ person: "people", group: "groups" })[S.view] || S.view;
+  const navigation = navigationViews.map(([view, glyph, label, shortLabel]) => {
+    const current = section === view ? `aria-current="${S.view === view ? "page" : "location"}"` : "";
+    return `<button data-action="view" data-value="${view}" ${current} ${shortLabel ? "" : 'class="secondary-view"'}>${icon(glyph)}<span class="desktop-label">${label}</span>${shortLabel ? `<span class="mobile-label">${shortLabel}</span>` : ""}</button>`;
+  }).join("");
+  const inMore = secondaryViews.some(([view]) => view === section);
+  app.innerHTML = `<aside class="sidebar"><div class="logo"><img src="/icon.svg" alt="">دنگشار</div><nav class="nav" aria-label="فهرست اصلی">${navigation}
+    <button class="more-tab" data-action="more" aria-haspopup="dialog" ${inMore ? 'aria-current="location"' : ""}>${icon("more")}بیشتر</button>
+    </nav><div class="between side-heading"><span>گروه‌های شما</span><button data-action="new-group" aria-label="گروه جدید">${icon("plus")}</button></div><div style="overflow:auto;max-height:25vh;min-height:48px;flex-shrink:0">${
     S.groups
       .filter((g) => !g.archived)
       .map(
@@ -299,7 +306,8 @@ function shell() {
           `<button class="groupnav ${g.id === S.selected ? "active" : ""}" data-action="group" data-id="${g.id}"><span>${esc(g.emoji)}</span>${esc(g.name)}</button>`,
       )
       .join("") || '<p class="small muted">هنوز گروهی نساخته‌اید.</p>'
-  }</div><div class="side-bottom"><div class="side-note"><strong>🌱 دوستی، بدون حساب باز</strong><span class="muted">لحظه‌های خوب را شریک شو؛ حسابش با دنگشار.</span></div><div class="profile flex">${avatar(S.user.name)}<div><strong class="small">${esc(S.user.name)}</strong><div class="muted small">${S.demo ? "حساب نمایشی" : "حساب شخصی"}</div></div><button class="iconbtn" data-action="logout" aria-label="خروج">${icon("logout")}</button></div></div></aside><main class="main"><header class="topbar"><div class="flex"><button class="iconbtn mobile-menu" data-action="menu" aria-label="فهرست">${icon("menu")}</button><span class="crumb">فضای من <span style="margin:0 12px">/</span> <strong>${titles[S.view]}</strong></span></div><div class="top-actions">${peopleUI.themePicker()}<span class="small muted">${day(today())}</span><span class="online">${S.demo ? "نسخهٔ نمایشی" : navigator.onLine ? "متصل به دنگشار" : "آفلاین"}</span><button class="iconbtn" data-action="refresh" aria-label="تازه‌سازی">${icon("refresh")}</button></div></header>${S.demo ? '<div class="notice between"><span>اطلاعات این صفحه نمونه است و ذخیره نمی‌شود.</span><button class="btn" data-action="start">ساخت حساب ←</button></div>' : ""}<div id="content"></div><footer class="footer"><span>دنگشار؛ حساب‌ها روشن، دوستی‌ها ماندگار</span><span>این سایت و برنامه توسط یاشار جعفری ساخته شده است.</span></footer></main>`;
+  }</div><div class="side-bottom"><div class="side-note"><strong>🌱 دوستی، بدون حساب باز</strong><span class="muted">لحظه‌های خوب را شریک شو؛ حسابش با دنگشار.</span></div><div class="profile flex">${avatar(S.user.name)}<div><strong class="small">${esc(S.user.name)}</strong><div class="muted small">${S.demo ? "حساب نمایشی" : "حساب شخصی"}</div></div><button class="iconbtn" data-action="logout" aria-label="خروج">${icon("logout")}</button></div></div></aside>
+  <main class="main"><header class="topbar"><span class="mobile-brand"><img src="/icon.svg" width="29" height="29" alt="">دنگشار</span><span class="crumb">فضای من <span style="margin:0 12px">/</span> <strong>${titles[S.view]}</strong></span><div class="top-actions">${peopleUI.themePicker()}<span class="small muted">${day(today())}</span><span class="online">${S.demo ? "نسخهٔ نمایشی" : navigator.onLine ? "متصل به دنگشار" : "آفلاین"}</span><button class="iconbtn" data-action="refresh" aria-label="تازه‌سازی">${icon("refresh")}</button></div></header>${S.demo ? '<div class="notice between"><span>اطلاعات این صفحه نمونه است و ذخیره نمی‌شود.</span><button class="btn" data-action="start">ساخت حساب ←</button></div>' : ""}<div id="content"></div><footer class="footer"><span>دنگشار؛ حساب‌ها روشن، دوستی‌ها ماندگار</span><span>این سایت و برنامه توسط یاشار جعفری ساخته شده است.</span></footer></main>`;
   renderContent();
 }
 function renderContent() {
@@ -433,7 +441,8 @@ function renderList() {
   target.innerHTML =
     rows
       .map((e) => {
-        const cat = cats[e.category] || cats.other,
+        const category = Object.hasOwn(cats, e.category) ? e.category : "other";
+        const cat = cats[category],
           share = e.allocations.find((x) => x.id === myGroupId())?.value || 0,
           paid = e.payers.find((x) => x.id === myGroupId())?.value || 0,
           n = paid - share;
@@ -442,7 +451,7 @@ function renderList() {
         last = e.date;
         return (
           header +
-          `<button class="expense-row" data-action="detail" data-id="${e.id}"><div class="expense-icon ${e.category}">${cat[0]}</div><div class="expense-info"><strong>${esc(e.title)} ${e.has_receipt ? "📎" : ""}</strong><span>${esc(e.payers.map((p) => memberName(p.id)).join(" و "))} پرداخت کرد · ${cat[1]}</span></div><div class="expense-price"><strong>${money(e.amount, e.currency)}</strong><span class="${n < 0 ? "negative" : "positive"}">${n === 0 ? "بدون مانده برای شما" : `${num(Math.abs(n) / 10 ** currencies[e.currency].digits)} ${n > 0 ? "طلب شما" : "بدهی شما"}`}</span></div></button>`
+          `<button class="expense-row" data-action="detail" data-id="${e.id}"><div class="expense-icon ${category}">${cat[0]}</div><div class="expense-info"><strong>${esc(e.title)} ${e.has_receipt ? "📎" : ""}</strong><span>${esc(e.payers.map((p) => memberName(p.id)).join(" و "))} پرداخت کرد · ${cat[1]}</span></div><div class="expense-price"><strong>${money(e.amount, e.currency)}</strong><span class="${n < 0 ? "negative" : "positive"}">${n === 0 ? "بدون مانده برای شما" : `${num(Math.abs(n) / 10 ** currencies[e.currency].digits)} ${n > 0 ? "طلب شما" : "بدهی شما"}`}</span></div></button>`
         );
       })
       .join("") ||
@@ -511,7 +520,13 @@ function renderReports(target, intro, b) {
 }
 function renderSettings(target) {
   const g = S.data?.group;
-  target.innerHTML = `<div class="intro"><h1>تنظیمات</h1><p>حساب شما و تنظیمات گروه جاری.</p></div>${securityUI.panel()}<section class="card theme-settings"><h2>ظاهر برنامه</h2>${peopleUI.themePicker()}</section><div class="content-grid"><section class="card"><div class="card-head"><h2>پروفایل من</h2></div><div class="card-body"><form id="profile-form"><div class="field"><label for="profile-name">نام نمایشی</label><input id="profile-name" name="name" value="${esc(S.user.name)}" required maxlength="60"></div><p class="muted small">${esc(S.user.email)}</p>${actions("ذخیرهٔ نام")}</form></div></section>${g ? `<section class="card"><div class="card-head"><h2>گروه ${esc(g.name)}</h2></div><div class="card-body">${g.owner === S.user.id ? `<form id="group-settings"><div class="field"><label for="group-name">نام گروه</label><input id="group-name" name="name" value="${esc(g.name)}" required maxlength="80"></div><label class="flex"><input type="checkbox" name="archived" ${g.archived ? "checked" : ""}> بایگانی گروه</label>${actions("ذخیرهٔ گروه")}</form><button class="btn secondary" style="margin-top:15px" data-action="rotate-invite">باطل کردن لینک دعوت قبلی</button>` : '<p class="muted small">تنظیمات گروه در اختیار سازندهٔ آن است.</p>'}</div></section>` : ""}</div><div class="notice" style="margin-top:24px">کلید بازیابی را در جای امن نگه دارید. بازیابی ایمیلی پس از تنظیم سرویس ارسال توسط مدیر سایت فعال است. برای نصب روی موبایل، از منوی مرورگر «افزودن به صفحهٔ اصلی» را انتخاب کنید.</div>`;
+  const backupPanel = `<section class="card"><div class="card-head"><h2>پشتیبان و انتقال حساب</h2></div>
+    <div class="card-body"><p>از دفترها، گروه‌ها، تراکنش‌ها و رسیدها فایل بگیر و در یک حساب دیگر باز کن.</p>
+    <p class="muted small">فایل JSON رمزگذاری نشده و شامل اطلاعات مالی است. رمز عبور و لینک‌های دسترسی در آن ذخیره نمی‌شوند.</p>
+    <div class="quick-actions"><button class="btn primary" data-action="account-backup">${icon("file")} دانلود بکاپ کامل</button>
+    <button class="btn secondary" data-action="account-restore">ورود از فایل بکاپ</button></div>
+    <span id="backup-status" role="status"></span></div></section>`;
+  target.innerHTML = `<div class="intro"><h1>تنظیمات</h1><p>حساب شما و تنظیمات گروه جاری.</p></div>${securityUI.panel()}${backupPanel}<section class="card theme-settings"><h2>ظاهر برنامه</h2>${peopleUI.themePicker()}</section><div class="content-grid"><section class="card"><div class="card-head"><h2>پروفایل من</h2></div><div class="card-body"><form id="profile-form"><div class="field"><label for="profile-name">نام نمایشی</label><input id="profile-name" name="name" value="${esc(S.user.name)}" required maxlength="60"></div><p class="muted small">${esc(S.user.email)}</p>${actions("ذخیرهٔ نام")}</form></div></section>${g ? `<section class="card"><div class="card-head"><h2>گروه ${esc(g.name)}</h2></div><div class="card-body">${g.owner === S.user.id ? `<form id="group-settings"><div class="field"><label for="group-name">نام گروه</label><input id="group-name" name="name" value="${esc(g.name)}" required maxlength="80"></div><label class="flex"><input type="checkbox" name="archived" ${g.archived ? "checked" : ""}> بایگانی گروه</label>${actions("ذخیرهٔ گروه")}</form><button class="btn secondary" style="margin-top:15px" data-action="rotate-invite">باطل کردن لینک دعوت قبلی</button>` : '<p class="muted small">تنظیمات گروه در اختیار سازندهٔ آن است.</p>'}</div></section>` : ""}</div><div class="notice" style="margin-top:24px">کلید بازیابی را در جای امن نگه دارید. بازیابی ایمیلی پس از تنظیم سرویس ارسال توسط مدیر سایت فعال است. برای نصب روی موبایل، از منوی مرورگر «افزودن به صفحهٔ اصلی» را انتخاب کنید.</div>`;
 }
 
 async function refresh(force = true) {
@@ -917,11 +932,15 @@ document.addEventListener("click", async (event) => {
       renderAuth();
       return;
     }
-    if (a === "menu") {
-      $(".sidebar").classList.toggle("open");
+    if (a === "more") {
+      const links = secondaryViews.map(([view, glyph, label]) =>
+        `<button data-action="view" data-value="${view}" ${view === S.view ? 'aria-current="page"' : ""}>${icon(glyph)}${label}</button>`
+      ).join("");
+      showModal("بیشتر", `<div class="more-list">${links}<button data-action="logout">${icon("logout")}خروج از حساب</button></div>`);
       return;
     }
     if (a === "view") {
+      if (modal.contains(el)) modal.close();
       S.view = el.dataset.value;
       if (
         ["activity", "reports", "balances", "settings", "group"].includes(
@@ -930,6 +949,7 @@ document.addEventListener("click", async (event) => {
       )
         await refresh(false);
       else shell();
+      window.scrollTo(0, 0);
       return;
     }
     if (a === "group") {
@@ -943,6 +963,7 @@ document.addEventListener("click", async (event) => {
     }
     if (a === "logout") {
       if (!S.demo) await api("/auth/logout", "POST", {});
+      if (modal.open) modal.close();
       S.demo = false;
       S.user = null;
       S.data = null;
@@ -1075,6 +1096,66 @@ document.addEventListener("click", async (event) => {
           apply,
         );
       else openConversion(c, apply);
+      return;
+    }
+    if (a === "account-restore") {
+      if (!guard()) return;
+      showModal("ورود از فایل بکاپ", `<form id="restore-form"><p>دفترها به حساب ${esc(S.user.email)} اضافه می‌شوند. اطلاعات فعلی حفظ می‌شود؛ اعضای قبلی دسترسی نمی‌گیرند و مدیریت سوابق کپی‌شده با شماست.</p>
+        <div class="field"><label for="restore-file">فایل بکاپ کامل دنگشار (JSON، تا ۱۶ مگابایت)</label><input type="file" id="restore-file" accept=".json,application/json" required></div>
+        <p class="notice" role="status" id="restore-preview">برای دیدن خلاصه، فایل بکاپ را انتخاب کنید.</p>${actions("تأیید و افزودن به حساب")}</form>`);
+      const input = $("#restore-file"), submit = $("#restore-form [type=submit]"), preview = $("#restore-preview");
+      submit.disabled = true;
+      input.onchange = async () => {
+        const file = input.files[0];
+        submit.disabled = true;
+        if (!file) return;
+        try {
+          if (file.size > maxBackupBytes) throw Error("حداکثر حجم مجاز ۱۶ مگابایت است.");
+          const backup = JSON.parse(await file.text());
+          if (input.files[0] !== file) return;
+          if (!isAccountBackup(backup)) throw Error("فایل بکاپ کامل دنگشار را انتخاب کنید.");
+          preview.textContent = `${backup.user.name || "حساب مبدأ"} · ${num(backup.data.personal_accounts.length)} دفتر شخصی و ${num(backup.data.groups.length)} گروه`;
+          submit.disabled = false;
+        } catch (error) {
+          if (input.files[0] === file) preview.textContent = error instanceof SyntaxError ? "فایل JSON معتبر نیست." : error.message;
+        }
+      };
+      return;
+    }
+    if (a === "account-backup") {
+      if (S.demo) {
+        toast("برای بکاپ اطلاعات واقعی وارد حساب شوید");
+        return;
+      }
+      const button = event.target.closest("button");
+      if (button.disabled) return;
+      button.disabled = true;
+      const status = document.getElementById("backup-status");
+      status.textContent = " در حال آماده‌سازی بکاپ…";
+      try {
+        const response = await fetch("/api/backup", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          const error = await response.json();
+          throw Error(error.error || "دریافت بکاپ ناموفق بود");
+        }
+        const contents = await response.text();
+        download(
+          "dongshar-account-backup-" +
+            new Date().toISOString().slice(0, 10) +
+            ".json",
+          contents,
+          "application/json;charset=utf-8",
+        );
+        status.textContent = " فایل بکاپ آمادهٔ ذخیره شد.";
+      } catch (error) {
+        status.textContent = " بکاپ دریافت نشد؛ دوباره تلاش کنید.";
+        toast(error.message);
+      } finally {
+        button.disabled = false;
+      }
       return;
     }
     if (a === "backup") {
@@ -1227,6 +1308,17 @@ document.addEventListener("submit", async (event) => {
   if (err) err.textContent = "";
   if (submit) submit.disabled = true;
   try {
+    if (form.id === "restore-form") {
+      const input = $("#restore-file", form);
+      input.disabled = true;
+      try {
+        const result = await api("/backup/restore", "POST", JSON.parse(await input.files[0].text()));
+        modal.close();
+        await refresh();
+        toast(result.duplicate ? "این بکاپ قبلاً وارد شده است." : "دفترها و گروه‌های بکاپ به حسابت اضافه شدند.");
+      } finally { input.disabled = false; }
+      return;
+    }
     if (await securityUI.submit(form)) return;
     if (await peopleUI.submit(form)) return;
     const f = new FormData(form);

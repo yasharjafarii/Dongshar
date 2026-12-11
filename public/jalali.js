@@ -73,6 +73,12 @@ export function nextJalaliMonth(iso) {
     y = p.year + (p.month === 12 ? 1 : 0);
   return fromJalali(`${y}/${m}/${Math.min(p.day, jalaliDays(y, m))}`);
 }
+const displayFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  timeZone: "Asia/Tehran",
+});
 export function displayDay(value) {
   const normalized =
     value.length === 10
@@ -80,12 +86,7 @@ export function displayDay(value) {
       : /Z$|[+]\d\d:\d\d$/.test(value)
         ? value
         : value.replace(" ", "T") + "Z";
-  return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: "Asia/Tehran",
-  }).format(new Date(normalized));
+  return displayFormatter.format(new Date(normalized));
 }
 export function dateInput(id, iso, label = "تاریخ (شمسی)", name = "date") {
   return `<div class="field"><label for="${id}">${label}</label><div class="jalali-control"><input id="${id}" name="${name}" data-jalali inputmode="numeric" type="text" dir="ltr" required maxlength="10" placeholder="۱۴۰۵/۰۷/۰۹" value="${toJalali(iso, true)}"><button type="button" class="iconbtn" data-calendar="${id}" aria-label="انتخاب ${label}" title="تقویم شمسی"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16 M8 14h2 M14 14h2"/></svg></button></div></div>`;

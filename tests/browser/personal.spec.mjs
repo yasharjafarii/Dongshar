@@ -174,13 +174,24 @@ test("Dark, light and system themes persist and cover mobile overview", async ({
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
-  await page.getByRole("button", { name: "فهرست", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "دوستان و حساب‌ها", exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "دوستان و حساب‌ها", exact: true })
-    .click();
+  const nav = page.getByRole("navigation", { name: "فهرست اصلی" });
+  for (const width of [320, 390, 700]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(nav.getByRole("button")).toHaveCount(4);
+    const box = await nav.boundingBox();
+    expect(box.y + box.height).toBeGreaterThan(830);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const more = nav.getByRole("button", { name: "بیشتر" });
+  await more.click();
+  const sheet = page.getByRole("dialog", { name: "بیشتر" });
+  await sheet.getByRole("button", { name: "تنظیمات" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(more).toHaveAttribute("aria-current", "location");
+  const friends = nav.getByRole("button", { name: "دوستان", exact: true });
+  await friends.click();
   await expect(
     page.getByRole("heading", { name: "دوستان و حساب‌های فردی" }),
   ).toBeVisible();
@@ -188,4 +199,5 @@ test("Dark, light and system themes persist and cover mobile overview", async ({
   await expect(
     page.getByRole("heading", { name: "حساب با سارا" }),
   ).toBeVisible();
+  await expect(friends).toHaveAttribute("aria-current", "location");
 });

@@ -1,5 +1,5 @@
 // Cache only public application assets. Financial data and authentication never enter this cache.
-const CACHE = "dong-shell-v8";
+const CACHE = "dong-shell-v8-account-transfer";
 const ASSETS = [
   "/",
   "/index.html",
@@ -13,6 +13,7 @@ const ASSETS = [
   "/people.js",
   "/personal-ledger.js",
   "/app.js",
+  "/backup-format.js",
   "/overview.js",
   "/items.js",
   "/security.js",
@@ -21,6 +22,7 @@ const ASSETS = [
   "/helpers.js",
   "/import.js",
   "/icon.svg",
+  "/manifest.webmanifest",
   "/fonts/Vazirmatn.woff2",
   "/fonts/Vazirmatn-Latin.woff2",
 ];
@@ -33,21 +35,22 @@ self.addEventListener("activate", (e) =>
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)),
+          keys.filter((k) => k.startsWith("dong-shell-") && k !== CACHE).map((k) => caches.delete(k)),
         ),
       ),
   ),
 );
 self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
   if (
     e.request.method !== "GET" ||
-    new URL(e.request.url).origin !== self.location.origin ||
-    new URL(e.request.url).pathname.startsWith("/api/")
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith("/api/")
   )
     return;
   // Only the versioned, explicitly public shell is served from cache.
   // API requests and navigation still reach the network.
-  const path = new URL(e.request.url).pathname;
+  const path = url.pathname;
   if (
     e.request.mode !== "navigate" &&
     ASSETS.includes(path) &&
@@ -65,17 +68,11 @@ self.addEventListener("fetch", (e) => {
     );
     return;
   }
-  e.respondWith(
-    fetch(e.request).catch(() =>
-      caches
-        .match(e.request)
-        .then(
-          (r) =>
-            r ||
-            (e.request.mode === "navigate"
-              ? caches.match("/")
-              : Response.error()),
-        ),
-    ),
-  );
+  if (e.request.mode === "navigate")
+    e.respondWith(
+      fetch(e.request).catch(async () => {
+        const cache = await caches.open(CACHE);
+        return (await cache.match("/")) || Response.error();
+      }),
+    );
 });

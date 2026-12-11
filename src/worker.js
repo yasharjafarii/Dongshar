@@ -1,3 +1,6 @@
+import { accountBackup } from "./backup.js";
+import { restoreBackup } from "./restore.js";
+import { maxBackupBytes } from "../public/backup-format.js";
 import { selectedItemsRoute } from "./selected-items.js";
 import { emailAuth, mailReady } from "./email-auth.js";
 import { settleAllRoute } from "./settle-all.js";
@@ -226,7 +229,8 @@ async function api(request, env) {
   if (method !== "GET" && request.headers.get("Origin") !== url.origin)
     fail("مبدأ درخواست معتبر نیست", 403);
   let b = {};
-  if (["POST", "PUT"].includes(method)) {
+  const restoring = path === "/backup/restore" && method === "POST";
+  if (["POST", "PUT"].includes(method) && !restoring) {
     if (!request.headers.get("Content-Type")?.includes("application/json"))
       fail("JSON لازم است", 415);
     const raw = await request.text();
@@ -363,6 +367,31 @@ async function api(request, env) {
       )
     : null;
   if (!user) fail("برای ادامه وارد حساب شوید", 401);
+  if (restoring) {
+    await limit(env, "restore:" + user.id, 10);
+    if (!request.headers.get("Content-Type")?.includes("application/json"))
+      fail("فایل JSON لازم است", 415);
+    if (Number(request.headers.get("Content-Length")) > maxBackupBytes)
+      fail("حجم بکاپ بیشتر از ۱۶ مگابایت است", 413);
+    const reader = request.body?.getReader();
+    if (!reader) fail("فایل بکاپ خالی است");
+    const chunks = [];
+    let size = 0;
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBackupBytes) {
+        await reader.cancel();
+        fail("حجم بکاپ بیشتر از ۱۶ مگابایت است", 413);
+      }
+      chunks.push(value);
+    }
+    let file;
+    try { file = JSON.parse(await new Blob(chunks).text()); }
+    catch { fail("فایل JSON معتبر نیست"); }
+    return json(await restoreBackup(env, user, file, digest));
+  }
   if (path === "/auth/logout" && method === "POST") {
     await stmt(
       env,
@@ -370,6 +399,13 @@ async function api(request, env) {
       await digest(raw),
     ).run();
     return json({ ok: true }, 200, { "Set-Cookie": cookie("", request) });
+  }
+  if (path === "/backup" && method === "GET") {
+    await limit(env, "backup:" + user.id, 10);
+    return json(await accountBackup(env, user), 200, {
+      "Content-Disposition": 'attachment; filename="dongshar-backup.json"',
+      "X-Content-Type-Options": "nosniff",
+    });
   }
   const accountResponse = await emailAuth({ ...emailContext, user });
   if (accountResponse) return accountResponse;
@@ -592,7 +628,7 @@ async function api(request, env) {
         ),
         all(
           env,
-          "SELECT a.*,u.name FROM activity a JOIN users u ON u.id=a.user_id WHERE a.group_id=? ORDER BY a.created_at DESC LIMIT 100",
+          "SELECT a.*,COALESCE(a.imported_author,u.name) AS name FROM activity a JOIN users u ON u.id=a.user_id WHERE a.group_id=? ORDER BY a.created_at DESC LIMIT 100",
           g,
         ),
         all(
@@ -758,7 +794,7 @@ async function api(request, env) {
       return json(
         await all(
           env,
-          "SELECT c.*,u.name FROM comments c JOIN users u ON u.id=c.user_id WHERE expense_id=? ORDER BY c.created_at",
+          "SELECT c.*,COALESCE(c.imported_author,u.name) AS name FROM comments c JOIN users u ON u.id=c.user_id WHERE expense_id=? ORDER BY c.created_at",
           id,
         ),
       );

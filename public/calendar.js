@@ -18,7 +18,8 @@ document.addEventListener("click", (e) => {
       timeZone: "Asia/Tehran",
     });
   }
-  let { year, month } = jalaliParts(initial);
+  const selectedDate = jalaliParts(initial);
+  let { year, month } = selectedDate;
   const dialog = document.createElement("dialog");
   dialog.className = "calendar-dialog";
   dialog.setAttribute("aria-label", "تقویم شمسی");
@@ -29,9 +30,9 @@ document.addEventListener("click", (e) => {
     dialog.innerHTML = `<div class="modal-head"><h2>انتخاب تاریخ شمسی</h2><button type="button" class="iconbtn" data-close aria-label="بستن تقویم">×</button></div><div class="modal-body"><div class="calendar-toolbar"><button type="button" class="iconbtn" data-step="-1" aria-label="ماه قبل">→</button><select aria-label="ماه شمسی" data-month>${months.map((n, i) => `<option value="${i + 1}" ${month === i + 1 ? "selected" : ""}>${n}</option>`).join("")}</select><input aria-label="سال شمسی" data-year inputmode="numeric" value="${faDigits(year)}" maxlength="4"><button type="button" class="iconbtn" data-step="1" aria-label="ماه بعد">←</button></div><div class="calendar-grid">${["ش", "ی", "د", "س", "چ", "پ", "ج"].map((n) => `<span class="muted small">${n}</span>`).join("")}${"<span></span>".repeat(offset)}${Array.from(
       { length: jalaliDays(year, month) },
       (_, i) => {
-        const d = i + 1,
-          iso = fromJalali(`${year}/${month}/${d}`);
-        return `<button type="button" class="calendar-day ${initial === iso ? "selected" : ""}" data-day="${d}" aria-label="${faDigits(d)} ${months[month - 1]} ${faDigits(year)}">${faDigits(d)}</button>`;
+        const d = i + 1;
+        const selected = year === selectedDate.year && month === selectedDate.month && d === selectedDate.day;
+        return `<button type="button" class="calendar-day ${selected ? "selected" : ""}" aria-pressed="${selected}" data-day="${d}" aria-label="${faDigits(d)} ${months[month - 1]} ${faDigits(year)}">${faDigits(d)}</button>`;
       },
     ).join(
       "",
@@ -42,6 +43,8 @@ document.addEventListener("click", (e) => {
     if (!el) return;
     if (el.hasAttribute("data-close")) dialog.close();
     if (el.dataset.step) {
+      if ((year === 1200 && month === 1 && el.dataset.step === "-1") ||
+          (year === 1600 && month === 12 && el.dataset.step === "1")) return;
       month += Number(el.dataset.step);
       if (month === 0) {
         month = 12;
@@ -51,8 +54,8 @@ document.addEventListener("click", (e) => {
         month = 1;
         year++;
       }
-      year = Math.max(1200, Math.min(1600, year));
       render();
+      dialog.querySelector(`[data-step="${el.dataset.step}"]`).focus();
     }
     if (el.dataset.day || el.hasAttribute("data-today")) {
       const iso = el.dataset.day
@@ -68,6 +71,7 @@ document.addEventListener("click", (e) => {
     if (event.target.hasAttribute("data-month")) {
       month = Number(event.target.value);
       render();
+      dialog.querySelector("[data-month]").focus();
     }
     if (event.target.hasAttribute("data-year")) {
       const n = Number(
@@ -78,6 +82,7 @@ document.addEventListener("click", (e) => {
       if (Number.isInteger(n) && n >= 1200 && n <= 1600) {
         year = n;
         render();
+        dialog.querySelector("[data-year]").focus();
       } else
         dialog.querySelector(".error").textContent =
           "سال باید بین ۱۲۰۰ تا ۱۶۰۰ باشد";
