@@ -116,6 +116,8 @@ npm run deploy
 
 ## انتشار با Docker و Coolify
 
+**نصب سریع روی VPS لینوکسی با HTTPS خودکار:** [دانلود بستهٔ آماده](https://github.com/yasharjafarii/Dongshar/raw/refs/heads/main/dist/dongshar-linux.tar.gz) · [راهنمای نصب، به‌روزرسانی و بکاپ](LINUX.md). برای ساخت مجدد بسته از سورس، `npm run package:linux` را اجرا کنید.
+
 برای اجرای مستقل روی سرور خودتان، این مخزن `Dockerfile` و `docker-compose.yml` دارد. کد Worker دست نمی‌خورد؛ فقط دیتابیس D1 با یک فایل SQLite و سرو فایل‌های ثابت با یک سرور Node جایگزین می‌شوند. فایل‌های اضافه‌شده: `Dockerfile`، `.dockerignore`، `docker-compose.yml` و پوشهٔ `server/` (سرور HTTP، دیتابیس و سرو فایل‌ها).
 
 ### روش اول: Build pack از نوع Dockerfile (پیشنهادی)

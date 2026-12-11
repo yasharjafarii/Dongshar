@@ -14,6 +14,11 @@ Object.assign(env, {
   APP_URL: process.env.APP_URL,
   RESEND_API_KEY: process.env.RESEND_API_KEY,
   EMAIL_FROM: process.env.EMAIL_FROM,
+  EMAIL_PROVIDER: process.env.EMAIL_PROVIDER,
+  GMAIL_CLIENT_ID: process.env.GMAIL_CLIENT_ID,
+  GMAIL_CLIENT_SECRET: process.env.GMAIL_CLIENT_SECRET,
+  GMAIL_REFRESH_TOKEN: process.env.GMAIL_REFRESH_TOKEN,
+  GMAIL_SENDER: process.env.GMAIL_SENDER,
 });
 
 const first = (v) => (Array.isArray(v) ? v[0] : v || "").split(",")[0].trim();

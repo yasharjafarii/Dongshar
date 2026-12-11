@@ -34,6 +34,7 @@ dongshar-cloudflare-v6.zip
 /playwright-report/
 /.upload-manifest.json
 /data/
+/dist/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

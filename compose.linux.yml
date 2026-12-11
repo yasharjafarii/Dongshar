@@ -1,0 +1,19 @@
+# Standalone VPS: publish only the HTTPS gateway, keeping Node and SQLite private.
+services:
+  gateway:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: ["caddy", "reverse-proxy", "--from", "${DONG_DOMAIN:?Set DONG_DOMAIN}", "--to", "http://dongshar:3000"]
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      dongshar:
+        condition: service_healthy
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:
