@@ -1,5 +1,5 @@
 // Cache only public application assets. Financial data and authentication never enter this cache.
-const CACHE = "dong-shell-v8-account-transfer";
+const CACHE = "dong-shell-v9-pwa-icons";
 const ASSETS = [
   "/",
   "/index.html",
@@ -11,7 +11,6 @@ const ASSETS = [
   "/statements.js",
   "/theme.js",
   "/people.js",
-  "/personal-ledger.js",
   "/app.js",
   "/backup-format.js",
   "/overview.js",
@@ -22,13 +21,18 @@ const ASSETS = [
   "/helpers.js",
   "/import.js",
   "/icon.svg",
-  "/manifest.webmanifest",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png",
+  "/apple-touch-icon.png",
+  "/favicon-32.png",
   "/fonts/Vazirmatn.woff2",
   "/fonts/Vazirmatn-Latin.woff2",
 ];
-self.addEventListener("install", (e) =>
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS))),
-);
+self.addEventListener("install", (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+});
 self.addEventListener("activate", (e) =>
   e.waitUntil(
     caches
@@ -37,7 +41,8 @@ self.addEventListener("activate", (e) =>
         Promise.all(
           keys.filter((k) => k.startsWith("dong-shell-") && k !== CACHE).map((k) => caches.delete(k)),
         ),
-      ),
+      )
+      .then(() => self.clients.claim()),
   ),
 );
 self.addEventListener("fetch", (e) => {
@@ -48,15 +53,26 @@ self.addEventListener("fetch", (e) => {
     url.pathname.startsWith("/api/")
   )
     return;
+  const path = url.pathname;
+  // Opening the app is served from the cached shell first and refreshed in
+  // the background, so repeat launches are instant even on a slow connection.
+  if (e.request.mode === "navigate") {
+    const cached = caches.open(CACHE).then((c) => c.match("/"));
+    const network = fetch(e.request).then(async (response) => {
+      if (response.ok) {
+        const cache = await caches.open(CACHE);
+        await cache.put("/", response.clone());
+        await cache.put("/index.html", response.clone());
+      }
+      return response;
+    });
+    e.waitUntil(network.catch(() => {}));
+    e.respondWith(cached.then((hit) => hit || network));
+    return;
+  }
   // Only the versioned, explicitly public shell is served from cache.
   // API requests and navigation still reach the network.
-  const path = url.pathname;
-  if (
-    e.request.mode !== "navigate" &&
-    ASSETS.includes(path) &&
-    path !== "/" &&
-    path !== "/index.html"
-  ) {
+  if (ASSETS.includes(path) && path !== "/" && path !== "/index.html") {
     e.respondWith(
       caches.open(CACHE).then(async (cache) => {
         const hit = await cache.match(e.request);
@@ -66,13 +82,5 @@ self.addEventListener("fetch", (e) => {
         return response;
       }),
     );
-    return;
   }
-  if (e.request.mode === "navigate")
-    e.respondWith(
-      fetch(e.request).catch(async () => {
-        const cache = await caches.open(CACHE);
-        return (await cache.match("/")) || Response.error();
-      }),
-    );
 });

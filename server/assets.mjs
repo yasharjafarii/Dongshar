@@ -26,8 +26,10 @@ const types = {
 };
 
 const cacheControl = (rel) => {
-  if (rel === "index.html" || rel === "sw.js") return "no-cache";
+  if (rel === "index.html" || rel === "sw.js" || rel === "manifest.webmanifest")
+    return "no-cache";
   if (rel.startsWith("fonts/")) return "public, max-age=86400";
+  if (rel.endsWith(".png") || rel.endsWith(".svg")) return "public, max-age=86400";
   return "public, max-age=3600";
 };
 
