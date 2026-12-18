@@ -533,14 +533,6 @@ async function api(request, env) {
         id,
         user.id,
       ),
-      stmt(
-        env,
-        "INSERT OR IGNORE INTO group_participants(group_id,id,user_id,name) VALUES(?,?,?,?)",
-        id,
-        user.id,
-        user.id,
-        (await one(env, "SELECT name FROM users WHERE id=?", user.id))?.name || "کاربر",
-      ),
       audit(env, id, user.id, "گروه را ساخت"),
     ]);
     return json({ id });

@@ -107,14 +107,29 @@ function restoreRows(backup, owner) {
     const people = lookup(participantRows, g.id).sort((a, b) =>
       text(a.id).localeCompare(text(b.id)),
     );
+    const explicitContacts = new Set(
+        people
+          .filter((p) => p.user_id !== source && p.contact_id)
+          .map((p) => lookup(accounts, p.contact_id)),
+      ),
+      usedContacts = new Set();
     for (const [i, p] of people.entries()) {
       if (map.has(p.id)) invalid();
       const id = `${group_id}-${String(i).padStart(8, "0")}`;
       map.set(p.id, id);
       const self = p.user_id === source;
-      let contact_id = p.contact_id
-        ? lookup(accounts, p.contact_id)
-        : contacts.get(p.user_id);
+      let contact_id = null;
+      if (!self) {
+        if (p.contact_id) contact_id = lookup(accounts, p.contact_id);
+        else if (p.user_id) {
+          const candidate = contacts.get(p.user_id);
+          // A shared personal account may already back its own guest participant
+          // in this group; never attach two participants to the same contact.
+          if (candidate && !explicitContacts.has(candidate) && !usedContacts.has(candidate))
+            contact_id = candidate;
+        }
+      }
+      if (!self && contact_id && usedContacts.has(contact_id)) invalid();
       if (!self && p.user_id && !contact_id) {
         contact_id = crypto.randomUUID();
         add("personal_accounts", {
@@ -127,6 +142,7 @@ function restoreRows(backup, owner) {
           created_at: timestamp(g),
         });
       }
+      if (!self && contact_id) usedContacts.add(contact_id);
       if (!self && p.user_id) contacts.set(p.user_id, contact_id);
       if (!self) groupContactKeys.set(
         `contact:${g.id}:${p.id}`, "contact:" + (contact_id || `${group_id}:${id}`)

@@ -298,3 +298,49 @@ test("A shared personal ledger keeps the exporting peer's perspective in an inde
   );
   env.db.close();
 });
+
+test("Backup restores when a shared personal account also backs a guest in a group with its peer member", async () => {
+  const env = environment(),
+    owner = client(env, "owner"),
+    peer = client(env, "peer"),
+    destination = client(env, "destination");
+  await register(owner, "owner@test.com", "میزبان");
+  const peerUser = await register(peer, "peer@test.com", "همتا");
+  await register(destination, "destination@test.com", "مقصد");
+  const book = (
+    await owner("/people", "POST", {
+      requestId: crypto.randomUUID(),
+      name: "دوست مشترک",
+      currency: "IRT",
+    })
+  ).data.id;
+  const g = (await owner("/groups", "POST", { name: "سفر", currency: "IRT" }))
+    .data.id;
+  assert.equal(
+    (await owner(`/groups/${g}/members`, "POST", { account_id: book })).status,
+    200,
+  );
+  const groupInvite = (await owner("/groups/" + g)).data.group.invite;
+  assert.equal(
+    (await peer("/join", "POST", { invite: groupInvite })).status,
+    200,
+  );
+  const invite = (await owner(`/people/${book}/invite`, "POST", {})).data
+    .invite;
+  assert.equal((await peer("/people/join", "POST", { invite })).status, 200);
+  assert.equal(peerUser.id, (await peer("/me")).data.user.id);
+  const backup = (await owner("/backup")).data;
+  const restored = await destination("/backup/restore", "POST", backup);
+  assert.equal(restored.status, 200, JSON.stringify(restored.data));
+  assert.equal(restored.data.duplicate, false);
+  const copy = (await destination("/backup")).data.data;
+  assert.equal(copy.groups.length, 1);
+  assert.equal(copy.group_participants.length, 3);
+  assert.equal(
+    new Set(copy.group_participants.map((p) => p.contact_id).filter(Boolean))
+      .size,
+    2,
+  );
+  assert.deepEqual(env.db.prepare("PRAGMA foreign_key_check").all(), []);
+  env.db.close();
+});
