@@ -1,5 +1,5 @@
 // Cache only public application assets. Financial data and authentication never enter this cache.
-const CACHE = "dong-shell-v11-fix-friend-delete";
+const CACHE = "dong-shell-v12-reload-assets";
 const ASSETS = [
   "/",
   "/index.html",
@@ -31,7 +31,18 @@ const ASSETS = [
 ];
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)));
+  e.waitUntil(
+    caches.open(CACHE).then((c) =>
+      Promise.all(
+        ASSETS.map(async (url) => {
+          const response = await fetch(
+            new Request(url, { cache: "reload" }),
+          );
+          if (response.ok) await c.put(url, response);
+        }),
+      ),
+    ),
+  );
 });
 self.addEventListener("activate", (e) =>
   e.waitUntil(

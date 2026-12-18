@@ -1599,8 +1599,20 @@ async function init() {
   } catch {
     renderAuth();
   }
-  if ("serviceWorker" in navigator)
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) {
+    let reloadingForUpdate = false;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloadingForUpdate || !navigator.serviceWorker.controller)
+        return;
+      reloadingForUpdate = true;
+      if (!modal.open) location.reload();
+    });
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((registration) => registration.update())
+      .catch(() => {});
+  }
 }
 // Refresh only while the page is visible and no form is open; never overwrite an in-progress edit.
 document.addEventListener("visibilitychange", () => {
