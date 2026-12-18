@@ -363,9 +363,9 @@ export function createPeopleUI(ctx) {
     } else if (action === "person-delete-entry")
       showModal(
         "حذف تراکنش",
-        `<p>اثر این تراکنش از مانده حذف می‌شود و در تاریخچه ثبت خواهد شد.</p><div class="form-actions"><button class="btn secondary" data-action="close">انصراف</button><button class="btn danger" data-action="person-confirm-delete" data-id="${id}">تأیید حذف</button></div>`,
+        `<p>اثر این تراکنش از مانده حذف می‌شود و در تاریخچه ثبت خواهد شد.</p><div class="form-actions"><button class="btn secondary" data-action="close">انصراف</button><button class="btn danger" data-action="person-confirm-delete-entry" data-id="${id}">تأیید حذف</button></div>`,
       );
-    else if (action === "person-confirm-delete") {
+    else if (action === "person-confirm-delete-entry") {
       if (!guard()) return true;
       el.disabled = true;
       const e = S.person.entries.find((e) => e.id === id);
@@ -380,9 +380,9 @@ export function createPeopleUI(ctx) {
       const a = S.person.account;
       showModal(
         a.shared ? "حذف حساب مشترک" : "حذف دوست",
-        `<p>${a.shared ? `با حذف این حساب، دسترسی ${esc(a.peer_name || "دوست شما")} به این دفتر هم قطع می‌شود و همهٔ تراکنش‌ها، تاریخچه و لینک‌های مشاهدهٔ آن برای همیشه حذف می‌شوند.` : "همهٔ تراکنش‌ها، تاریخچه و لینک‌های مشاهدهٔ این دوست برای همیشه حذف می‌شوند."}</p><p class="notice">اگر این دوست در گروهی به‌عنوان مهمان ثبت شده باشد، سوابق گروه حفظ می‌شود اما ارتباط حساب فردی قطع می‌شود. این کار قابل بازگشت نیست.</p><div class="form-actions"><button class="btn secondary" data-action="close">انصراف</button><button class="btn danger" data-action="person-confirm-delete">تأیید حذف</button></div>`,
+        `<p>${a.shared ? `با حذف این حساب، دسترسی ${esc(a.peer_name || "دوست شما")} به این دفتر هم قطع می‌شود و همهٔ تراکنش‌ها، تاریخچه و لینک‌های مشاهدهٔ آن برای همیشه حذف می‌شوند.` : "همهٔ تراکنش‌ها، تاریخچه و لینک‌های مشاهدهٔ این دوست برای همیشه حذف می‌شوند."}</p><p class="notice">اگر این دوست در گروهی به‌عنوان مهمان ثبت شده باشد، سوابق گروه حفظ می‌شود اما ارتباط حساب فردی قطع می‌شود. این کار قابل بازگشت نیست.</p><div class="form-actions"><button class="btn secondary" data-action="close">انصراف</button><button class="btn danger" data-action="person-confirm-delete-friend">تأیید حذف</button></div>`,
       );
-    } else if (action === "person-confirm-delete") {
+    } else if (action === "person-confirm-delete-friend") {
       if (!guard()) return true;
       el.disabled = true;
       await api("/people/" + S.personId, "DELETE");

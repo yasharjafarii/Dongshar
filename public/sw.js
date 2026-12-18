@@ -1,5 +1,5 @@
 // Cache only public application assets. Financial data and authentication never enter this cache.
-const CACHE = "dong-shell-v10-delete-actions";
+const CACHE = "dong-shell-v11-fix-friend-delete";
 const ASSETS = [
   "/",
   "/index.html",
