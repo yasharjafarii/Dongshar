@@ -83,6 +83,7 @@ const S = {
   category: "",
   tab: "expenses",
   seq: 0,
+  lastSync: 0,
   auth: "login",
 };
 const app = $("#app"),
@@ -94,9 +95,28 @@ function toast(t) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $("#toast").classList.remove("show"), 4000);
 }
+let pendingCount = 0,
+  progressEl = null;
+function setPending(delta) {
+  pendingCount = Math.max(0, pendingCount + delta);
+  if (!progressEl) progressEl = document.getElementById("progress");
+  if (!progressEl && document.body) {
+    progressEl = document.createElement("div");
+    progressEl.id = "progress";
+    progressEl.setAttribute("aria-hidden", "true");
+    document.body.append(progressEl);
+  }
+  progressEl?.classList.toggle("active", pendingCount > 0);
+}
 const responseCache = new Map(),
   pendingReads = new Map();
-let cacheEpoch = 0;
+let cacheEpoch = 0,
+  pendingBootstrap = null,
+  pendingBootstrapTimer;
+function clearPendingBootstrap() {
+  clearTimeout(pendingBootstrapTimer);
+  pendingBootstrap = null;
+}
 function invalidateCache() {
   cacheEpoch++;
   responseCache.clear();
@@ -104,18 +124,38 @@ function invalidateCache() {
 }
 async function api(path, method = "GET", body) {
   if (method !== "GET") {
+    const contextPath = bootstrapPath();
     invalidateCache();
+    clearPendingBootstrap();
+    let data;
     try {
-      return await requestAPI(path, method, body);
+      data = await requestAPI(path, method, body, contextPath);
     } finally {
       invalidateCache();
     }
+    if (data?.bootstrap && !path.startsWith("/auth/")) {
+      pendingBootstrap = { at: Date.now(), data: data.bootstrap };
+      pendingBootstrapTimer = setTimeout(clearPendingBootstrap, 250);
+    }
+    return data;
   }
   const hit = responseCache.get(path);
   if (hit && Date.now() - hit.at < 20000) return hit.data;
   if (pendingReads.has(path)) return pendingReads.get(path);
   const epoch = cacheEpoch,
     job = requestAPI(path, method, body)
+      .catch((error) => {
+        // Retry safe reads once on transient network or server failures.
+        if (error.transient && epoch === cacheEpoch)
+          return requestAPI(path, method, body).catch((again) => {
+            if (again.network)
+              throw Error("ارتباط با سرور برقرار نشد؛ اتصال اینترنت را بررسی کنید");
+            throw again;
+          });
+        if (error.network)
+          throw Error("ارتباط با سرور برقرار نشد؛ اتصال اینترنت را بررسی کنید");
+        throw error;
+      })
       .then((data) => {
         if (epoch === cacheEpoch)
           responseCache.set(path, { at: Date.now(), data });
@@ -127,15 +167,59 @@ async function api(path, method = "GET", body) {
   pendingReads.set(path, job);
   return job;
 }
-async function requestAPI(path, method = "GET", body) {
-  const r = await fetch("/api" + path, {
-    method,
-    headers: method === "GET" ? {} : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const data = await r.json().catch(() => ({ error: "پاسخ سرور نامعتبر است" }));
-  if (!r.ok) throw Error(data.error || "درخواست انجام نشد");
-  return data;
+async function requestAPI(path, method = "GET", body, contextPath = null) {
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    method === "GET" ? 20000 : 30000,
+  );
+  const headers = method === "GET" ? {} : { "Content-Type": "application/json" };
+  if (method !== "GET" && contextPath) {
+    headers["X-Dong-Bootstrap"] = "1";
+    const query = contextPath.includes("?")
+      ? new URLSearchParams(contextPath.split("?")[1])
+      : null;
+    const groupId = query?.get("group"),
+      personId = query?.get("person");
+    if (groupId) headers["X-Dong-Group"] = groupId;
+    if (personId) headers["X-Dong-Person"] = personId;
+  }
+  setPending(1);
+  try {
+    const r = await fetch("/api" + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+      credentials: "same-origin",
+    });
+    const data = await r.json().catch(() => ({
+      error:
+        r.status >= 500
+          ? "سرور موقتاً در دسترس نیست؛ دوباره تلاش کنید"
+          : "پاسخ سرور نامعتبر است",
+    }));
+    if (!r.ok) {
+      const error = Error(data.error || "درخواست انجام نشد");
+      error.status = r.status;
+      error.transient = r.status >= 500;
+      throw error;
+    }
+    return data;
+  } catch (error) {
+    if (error.name === "AbortError")
+      throw Error("پاسخ سرور خیلی دیر رسید؛ دوباره تلاش کنید");
+    if (error instanceof TypeError) {
+      const e = Error("ارتباط با سرور برقرار نشد؛ اتصال اینترنت را بررسی کنید");
+      e.network = true;
+      e.transient = true;
+      throw e;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+    setPending(-1);
+  }
 }
 function memberName(id) {
   return S.data?.members.find((m) => m.id === id)?.name || "عضو گروه";
@@ -529,6 +613,41 @@ function renderSettings(target) {
   target.innerHTML = `<div class="intro"><h1>تنظیمات</h1><p>حساب شما و تنظیمات گروه جاری.</p></div>${securityUI.panel()}${backupPanel}<section class="card theme-settings"><h2>ظاهر برنامه</h2>${peopleUI.themePicker()}</section><div class="content-grid"><section class="card"><div class="card-head"><h2>پروفایل من</h2></div><div class="card-body"><form id="profile-form"><div class="field"><label for="profile-name">نام نمایشی</label><input id="profile-name" name="name" value="${esc(S.user.name)}" required maxlength="60"></div><p class="muted small">${esc(S.user.email)}</p>${actions("ذخیرهٔ نام")}</form></div></section>${g ? `<section class="card"><div class="card-head"><h2>گروه ${esc(g.name)}</h2></div><div class="card-body">${g.owner === S.user.id ? `<form id="group-settings"><div class="field"><label for="group-name">نام گروه</label><input id="group-name" name="name" value="${esc(g.name)}" required maxlength="80"></div><label class="flex"><input type="checkbox" name="archived" ${g.archived ? "checked" : ""}> بایگانی گروه</label>${actions("ذخیرهٔ گروه")}</form><div class="flex" style="margin-top:15px"><button class="btn secondary" data-action="rotate-invite">باطل کردن لینک دعوت قبلی</button><button class="btn danger" data-action="delete-group" data-id="${g.id}">${icon("trash")} حذف گروه</button></div>` : '<p class="muted small">تنظیمات گروه در اختیار سازندهٔ آن است.</p>'}</div></section>` : ""}</div><div class="notice" style="margin-top:24px">کلید بازیابی را در جای امن نگه دارید. بازیابی ایمیلی پس از تنظیم سرویس ارسال توسط مدیر سایت فعال است. برای نصب روی موبایل، از منوی مرورگر «افزودن به صفحهٔ اصلی» را انتخاب کنید.</div>`;
 }
 
+function bootstrapPath() {
+  const params = new URLSearchParams();
+  if (
+    ["group", "activity", "reports", "balances", "settings"].includes(S.view) &&
+    S.selected
+  )
+    params.set("group", S.selected);
+  if (S.view === "person" && S.personId) params.set("person", S.personId);
+  const query = params.toString();
+  return "/bootstrap" + (query ? "?" + query : "");
+}
+function applyBootstrap(d) {
+  S.user = d.user;
+  S.groups = d.groups;
+  S.people = d.people;
+  S.overview = d.overview;
+  S.selected = S.groups.some((g) => g.id === S.selected)
+    ? S.selected
+    : S.groups.find((g) => !g.archived)?.id || S.groups[0]?.id || null;
+  if (Object.hasOwn(d, "person")) S.person = d.person;
+  if (Object.hasOwn(d, "group")) S.data = d.group;
+  if (S.data && S.data.group?.id !== S.selected) S.data = null;
+  if (S.person && S.person.account?.id !== S.personId) S.person = null;
+  S.lastSync = Date.now();
+}
+function bootstrapCovers(data, path) {
+  const query = path.includes("?")
+    ? new URLSearchParams(path.split("?")[1])
+    : null;
+  const groupId = query?.get("group"),
+    personId = query?.get("person");
+  if (groupId && data.group?.group?.id !== groupId) return false;
+  if (personId && data.person?.account?.id !== personId) return false;
+  return true;
+}
 async function refresh(force = true) {
   if (S.demo) {
     shell();
@@ -536,33 +655,23 @@ async function refresh(force = true) {
   }
   if (force) invalidateCache();
   const seq = ++S.seq;
-  const [me, peopleResult, overall] = await Promise.all([
-    api("/me"),
-    api("/people"),
-    api("/overview"),
-  ]);
+  const path = bootstrapPath();
+  if (
+    pendingBootstrap &&
+    Date.now() - pendingBootstrap.at < 2000 &&
+    bootstrapCovers(pendingBootstrap.data, path)
+  ) {
+    const d = pendingBootstrap.data;
+    clearPendingBootstrap();
+    if (seq !== S.seq) return;
+    applyBootstrap(d);
+    shell();
+    return;
+  }
+  clearPendingBootstrap();
+  const d = await api(path);
   if (seq !== S.seq) return;
-  S.user = me.user;
-  S.groups = me.groups;
-  S.people = peopleResult.people;
-  S.overview = overall.people;
-  S.selected = S.groups.some((g) => g.id === S.selected)
-    ? S.selected
-    : S.groups.find((g) => !g.archived)?.id || S.groups[0]?.id || null;
-  const needsGroup = [
-    "group",
-    "activity",
-    "reports",
-    "balances",
-    "settings",
-  ].includes(S.view);
-  const [personalData, d] = await Promise.all([
-    S.view === "person" && S.personId ? api("/people/" + S.personId) : null,
-    needsGroup && S.selected ? api("/groups/" + S.selected) : null,
-  ]);
-  if (seq !== S.seq) return;
-  S.person = personalData;
-  if (needsGroup) S.data = d;
+  applyBootstrap(d);
   shell();
 }
 async function selectGroup(id) {
@@ -902,8 +1011,8 @@ document.addEventListener("click", async (event) => {
         "DELETE",
       );
       modal.close();
-      await refresh();
       toast("عضو حذف شد؛ سوابق محفوظ است");
+      await refresh();
       return;
     }
     if (await statementUI.click(el)) return;
@@ -942,12 +1051,14 @@ document.addEventListener("click", async (event) => {
     if (a === "view") {
       if (modal.contains(el)) modal.close();
       S.view = el.dataset.value;
-      if (
-        ["activity", "reports", "balances", "settings", "group"].includes(
-          S.view,
-        )
-      )
-        await refresh(false);
+      const needsGroup = [
+        "activity",
+        "reports",
+        "balances",
+        "settings",
+        "group",
+      ].includes(S.view);
+      if (needsGroup && S.selected && !S.data) await refresh(false);
       else shell();
       window.scrollTo(0, 0);
       return;
@@ -957,6 +1068,7 @@ document.addEventListener("click", async (event) => {
       return;
     }
     if (a === "refresh") {
+      clearPendingBootstrap();
       await refresh();
       toast("حساب‌ها به‌روز شدند");
       return;
@@ -979,10 +1091,6 @@ document.addEventListener("click", async (event) => {
       return;
     }
     if (a === "new-expense") {
-      if (!S.demo) {
-        el.disabled = true;
-        await refresh();
-      }
       expenseForm();
       return;
     }
@@ -1000,10 +1108,6 @@ document.addEventListener("click", async (event) => {
       return;
     }
     if (a === "balances") {
-      if (!S.demo) {
-        el.disabled = true;
-        await refresh();
-      }
       balanceModal();
       return;
     }
@@ -1184,8 +1288,8 @@ document.addEventListener("click", async (event) => {
       S.selected = null;
       S.data = null;
       S.view = "groups";
-      await refresh();
       toast("گروه حذف شد");
+      await refresh();
       return;
     }
     if (a === "delete-expense") {
@@ -1240,8 +1344,8 @@ document.addEventListener("click", async (event) => {
         a === "confirm-invite" ? {} : undefined,
       );
       modal.close();
-      await refresh();
       toast("انجام شد");
+      await refresh();
       return;
     }
     if (a === "dismiss-join") {
@@ -1263,6 +1367,17 @@ document.addEventListener("click", async (event) => {
     if (a === "recovery-done") {
       modal.close();
       await joinPending();
+      return;
+    }
+    if (a === "retry") {
+      el.disabled = true;
+      try {
+        await refresh();
+        await joinPending();
+      } catch (e) {
+        el.disabled = false;
+        toast(e.message);
+      }
       return;
     }
   } catch (e) {
@@ -1335,8 +1450,8 @@ document.addEventListener("submit", async (event) => {
       try {
         const result = await api("/backup/restore", "POST", JSON.parse(await input.files[0].text()));
         modal.close();
-        await refresh();
         toast(result.duplicate ? "این بکاپ قبلاً وارد شده است." : "دفترها و گروه‌های بکاپ به حسابت اضافه شدند.");
+        await refresh();
       } finally { input.disabled = false; }
       return;
     }
@@ -1358,11 +1473,22 @@ document.addEventListener("submit", async (event) => {
         );
         return;
       }
-      S.user = result.user;
-      S.demo = false;
-      S.selected = null;
-      S.view = "home";
-      await refresh();
+      if (result.bootstrap) {
+        S.demo = false;
+        S.selected = null;
+        S.person = null;
+        S.personId = null;
+        S.data = null;
+        S.view = "home";
+        applyBootstrap(result.bootstrap);
+        shell();
+      } else {
+        S.user = result.user;
+        S.demo = false;
+        S.selected = null;
+        S.view = "home";
+        await refresh();
+      }
       if (result.recovery) showRecovery(result.recovery);
       else await joinPending();
       return;
@@ -1414,16 +1540,16 @@ document.addEventListener("submit", async (event) => {
         }
       }
       modal.close();
-      await refresh();
       toast("هزینه با موفقیت ثبت شد");
+      await refresh();
       return;
     }
     if (form.id === "import-form") {
       if (!pendingImport) throw Error("ابتدا فایل معتبر انتخاب کنید");
       await api("/groups/" + S.selected + "/import", "POST", pendingImport);
       modal.close();
-      await refresh();
       toast("هزینه‌های فایل وارد شدند");
+      await refresh();
       return;
     }
     if (form.id === "settle-form") {
@@ -1433,8 +1559,8 @@ document.addEventListener("submit", async (event) => {
       b.date = fromJalali(b.date);
       await api(`/groups/${S.selected}/settlements`, "POST", b);
       modal.close();
-      await refresh();
       toast("تسویه ثبت شد");
+      await refresh();
       return;
     }
     if (form.id === "comment-form") {
@@ -1447,8 +1573,8 @@ document.addEventListener("submit", async (event) => {
     }
     if (form.id === "profile-form") {
       await api("/profile", "PUT", { name: f.get("name") });
-      await refresh();
       toast("نام شما ذخیره شد");
+      await refresh();
       return;
     }
     if (form.id === "group-settings") {
@@ -1456,8 +1582,8 @@ document.addEventListener("submit", async (event) => {
         name: f.get("name"),
         archived: !!f.get("archived"),
       });
-      await refresh();
       toast("تنظیمات ذخیره شد");
+      await refresh();
       return;
     }
   } catch (e) {
@@ -1565,6 +1691,20 @@ function demo() {
   };
   shell();
 }
+function renderOffline(message) {
+  app.innerHTML = `<div class="empty" style="min-height:70vh;display:flex;flex-direction:column;justify-content:center"><div class="big">📡</div><h3>ارتباط برقرار نشد</h3><p class="small">${esc(message || "اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.")}</p><button class="btn primary" data-action="retry">تلاش دوباره</button></div>`;
+}
+function canAutoRefresh() {
+  if (S.demo || modal.open) return false;
+  const active = document.activeElement;
+  if (active && active.matches?.("input,textarea,select")) return false;
+  if (document.querySelector("#content form")) return false;
+  return true;
+}
+function autoRefreshIfStale(minAge = 60000) {
+  if (!S.user || !canAutoRefresh() || Date.now() - S.lastSync < minAge) return;
+  refresh().catch(() => toast("ارتباط برقرار نشد؛ دوباره تازه‌سازی کنید."));
+}
 async function init() {
   const authHash = new URLSearchParams(location.hash.slice(1));
   for (const kind of ["reset", "verify"]) {
@@ -1596,33 +1736,55 @@ async function init() {
   try {
     await refresh();
     await joinPending();
-  } catch {
-    renderAuth();
+  } catch (e) {
+    if (e?.status === 401) renderAuth();
+    else renderOffline(e?.message);
   }
   if ("serviceWorker" in navigator) {
-    let reloadingForUpdate = false;
+    let reloadingForUpdate = false,
+      lastUpdateCheck = 0;
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (!hadController || reloadingForUpdate || !navigator.serviceWorker.controller)
         return;
       reloadingForUpdate = true;
-      if (!modal.open) location.reload();
+      const active = document.activeElement;
+      if (!modal.open && !(active && active.matches?.("input,textarea,select")))
+        location.reload();
+      else toast("نسخهٔ جدید دنگشار آماده است؛ صفحه را دوباره باز کنید.");
     });
+    const checkForUpdate = (force = false) => {
+      if (!navigator.onLine) return;
+      const now = Date.now();
+      if (!force && now - lastUpdateCheck < 300000) return;
+      lastUpdateCheck = now;
+      navigator.serviceWorker
+        .getRegistration?.()
+        .then((registration) => registration?.update())
+        .catch(() => {});
+    };
     navigator.serviceWorker
-      .register("/sw.js")
-      .then((registration) => registration.update())
+      .register("/sw.js", { updateViaCache: "none" })
+      .then((registration) => {
+        lastUpdateCheck = Date.now();
+        return registration.update();
+      })
       .catch(() => {});
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkForUpdate();
+    });
+    window.addEventListener("online", () => checkForUpdate(true));
   }
 }
 // Refresh only while the page is visible and no form is open; never overwrite an in-progress edit.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && S.user && !S.demo && !modal.open)
-    refresh().catch(() => toast("ارتباط برقرار نشد؛ دوباره تازه‌سازی کنید."));
+  if (!document.hidden) autoRefreshIfStale();
 });
 window.addEventListener("offline", () =>
   toast("اتصال قطع شد؛ برای ثبت و دریافت حساب‌ها دوباره آنلاین شوید."),
 );
 window.addEventListener("online", () => {
-  if (S.user && !S.demo && !modal.open) refresh().catch(() => {});
+  if (S.user && !S.demo && canAutoRefresh())
+    refresh().catch(() => {});
 });
 init();

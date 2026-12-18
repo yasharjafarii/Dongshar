@@ -6,6 +6,7 @@ import { emailAuth, mailReady } from "./email-auth.js";
 import { settleAllRoute } from "./settle-all.js";
 import { itemsRoute } from "./items.js";
 import { overview } from "./overview.js";
+import { bootstrapData, groupDetailData, meData } from "./bootstrap.js";
 import { removeMember } from "./remove-member.js";
 import { claimParticipant, addGroupFriend } from "./participants.js";
 import { publicStatement, statementRoute } from "./statements.js";
@@ -121,7 +122,7 @@ async function limit(env, key, max = 20) {
   if (r.count > max)
     fail("تلاش‌های زیادی انجام شده؛ ۱۵ دقیقه دیگر امتحان کنید", 429);
 }
-async function session(env, user, request) {
+async function session(env, user, request, extra = {}) {
   const raw = token();
   await stmt(
     env,
@@ -131,7 +132,10 @@ async function session(env, user, request) {
     Date.now() + 30 * 86400000,
   ).run();
   return json(
-    { user: { id: user.id, name: user.name, email: user.email } },
+    {
+      user: { id: user.id, name: user.name, email: user.email },
+      ...extra,
+    },
     200,
     { "Set-Cookie": cookie(raw, request) },
   );
@@ -212,14 +216,6 @@ function insertExpense(env, id, g, u, e) {
     e.receipt,
   );
 }
-function decode(e) {
-  return {
-    ...e,
-    allocations: JSON.parse(e.allocations),
-    payers: JSON.parse(e.payers),
-  };
-}
-
 async function api(request, env) {
   const url = new URL(request.url),
     path = url.pathname.slice(4),
@@ -309,10 +305,17 @@ async function api(request, env) {
         } catch {
           verification = "failed";
         }
-      const res = await session(env, { id, name, email }, request);
-      const data = await res.json();
-      return json({ ...data, recovery, verification }, 200, {
-        "Set-Cookie": res.headers.get("Set-Cookie"),
+      const safeUser = { id, name, email };
+      const bootstrap = await bootstrapData({
+        env,
+        user: safeUser,
+        one,
+        all,
+      });
+      return session(env, safeUser, request, {
+        recovery,
+        verification,
+        bootstrap,
       });
     }
     const user = await one(env, "SELECT * FROM users WHERE email=?", email);
@@ -340,7 +343,14 @@ async function api(request, env) {
     );
     if (!user || hash !== user.password)
       fail("ایمیل یا رمز عبور نادرست است", 401);
-    return session(env, user, request);
+    const safeUser = { id: user.id, name: user.name, email: user.email };
+    const bootstrap = await bootstrapData({
+      env,
+      user: safeUser,
+      one,
+      all,
+    });
+    return session(env, safeUser, request, { bootstrap });
   }
   const publicResponse = await publicStatement({
     path,
@@ -445,6 +455,16 @@ async function api(request, env) {
   if (statementResponse) return statementResponse;
   if (path === "/overview" && method === "GET")
     return json(await overview({ env, user, all }));
+  if (path === "/bootstrap" && method === "GET")
+    return json(
+      await bootstrapData(
+        { env, user, one, all },
+        {
+          groupId: url.searchParams.get("group") || undefined,
+          personId: url.searchParams.get("person") || undefined,
+        },
+      ),
+    );
   const selectedResponse = await selectedItemsRoute({
     path,
     method,
@@ -497,14 +517,7 @@ async function api(request, env) {
   });
   if (personalResponse) return personalResponse;
   if (path === "/me" && method === "GET")
-    return json({
-      user,
-      groups: await all(
-        env,
-        "SELECT g.*,(SELECT COUNT(*) FROM group_participants WHERE group_id=g.id AND removed=0) AS member_count FROM groups g JOIN members m ON m.group_id=g.id WHERE m.user_id=? ORDER BY g.created_at DESC",
-        user.id,
-      ),
-    });
+    return json(await meData({ env, user, all }));
   if (path === "/profile" && method === "PUT") {
     await stmt(
       env,
@@ -609,45 +622,9 @@ async function api(request, env) {
       json,
     });
   if (!sub && method === "GET") {
-    const [members, expenses, settlements, activity, recurring] =
-      await Promise.all([
-        all(
-          env,
-          "SELECT p.id,COALESCE(u.name,p.name) AS name,p.user_id,p.contact_id,p.removed FROM group_participants p LEFT JOIN users u ON u.id=p.user_id WHERE p.group_id=? ORDER BY p.rowid",
-          g,
-        ),
-        all(
-          env,
-          "SELECT id,group_id,creator,title,amount,currency,date,category,note,mode,allocations,payers,version,deleted,created_at,(receipt IS NOT NULL) AS has_receipt FROM expenses WHERE group_id=? AND deleted=0 ORDER BY date DESC,created_at DESC",
-          g,
-        ),
-        all(
-          env,
-          "SELECT * FROM settlements WHERE group_id=? AND deleted=0 ORDER BY date DESC",
-          g,
-        ),
-        all(
-          env,
-          "SELECT a.*,COALESCE(a.imported_author,u.name) AS name FROM activity a JOIN users u ON u.id=a.user_id WHERE a.group_id=? ORDER BY a.created_at DESC LIMIT 100",
-          g,
-        ),
-        all(
-          env,
-          "SELECT id,template,cadence,next_date,active FROM recurring WHERE group_id=? AND active=1",
-          g,
-        ),
-      ]);
-    return json({
-      group,
-      members,
-      expenses: expenses.map(decode),
-      settlements,
-      activity,
-      recurring: recurring.map((x) => ({
-        ...x,
-        template: JSON.parse(x.template),
-      })),
-    });
+    const data = await groupDetailData({ env, user, one, all }, g);
+    if (!data) fail("گروه پیدا نشد یا دسترسی ندارید", 404);
+    return json(data);
   }
   if (!sub && method === "PUT") {
     if (group.owner !== user.id) fail("فقط سازندهٔ گروه دسترسی دارد", 403);
@@ -1074,11 +1051,79 @@ export async function scheduled(env, now = new Date()) {
     ),
   ]);
 }
+// Mutations can return the fresh app state in the same response, saving a
+// second network round trip on high-latency mobile connections.
+async function attachBootstrap(request, env, response) {
+  const text = await response.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return new Response(text, {
+      status: response.status,
+      headers: response.headers,
+    });
+  }
+  if (
+    !data ||
+    typeof data !== "object" ||
+    Array.isArray(data) ||
+    data.bootstrap
+  )
+    return new Response(text, {
+      status: response.status,
+      headers: response.headers,
+    });
+  const raw = request.headers
+    .get("Cookie")
+    ?.match(/(?:^|;\s*)dong_session=([^;]+)/)?.[1];
+  if (!raw)
+    return new Response(text, {
+      status: response.status,
+      headers: response.headers,
+    });
+  const user = await one(
+    env,
+    "SELECT u.id,u.name,u.email FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>?",
+    await digest(raw),
+    Date.now(),
+  );
+  if (!user)
+    return new Response(text, {
+      status: response.status,
+      headers: response.headers,
+    });
+  const groupId =
+      (request.headers.get("X-Dong-Group") || "").slice(0, 80) || undefined,
+    personId =
+      (request.headers.get("X-Dong-Person") || "").slice(0, 80) || undefined;
+  let bootstrap;
+  try {
+    bootstrap = await bootstrapData(
+      { env, user, one, all },
+      { groupId, personId },
+    );
+  } catch (error) {
+    console.error("Failed to attach bootstrap state", error);
+    return new Response(text, {
+      status: response.status,
+      headers: response.headers,
+    });
+  }
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  headers.set("Content-Type", "application/json; charset=utf-8");
+  return new Response(JSON.stringify({ ...data, bootstrap }), {
+    status: response.status,
+    headers,
+  });
+}
 export default {
   async fetch(request, env) {
+    const pathname = new URL(request.url).pathname;
     let response;
     try {
-      response = new URL(request.url).pathname.startsWith("/api/")
+      response = pathname.startsWith("/api/")
         ? await api(request, env)
         : await env.ASSETS.fetch(request);
     } catch (e) {
@@ -1088,6 +1133,15 @@ export default {
         e.status || 500,
       );
     }
+    if (
+      request.method !== "GET" &&
+      request.headers.get("X-Dong-Bootstrap") === "1" &&
+      response.status === 200 &&
+      pathname.startsWith("/api/") &&
+      !pathname.startsWith("/api/auth/") &&
+      (response.headers.get("content-type") || "").includes("application/json")
+    )
+      response = await attachBootstrap(request, env, response);
     const headers = new Headers(response.headers);
     headers.set("X-Content-Type-Options", "nosniff");
     if (!headers.has("Referrer-Policy"))

@@ -1,5 +1,5 @@
 // Cache only public application assets. Financial data and authentication never enter this cache.
-const CACHE = "dong-shell-v12-reload-assets";
+const CACHE = "dong-shell-v13-fast-bootstrap";
 const ASSETS = [
   "/",
   "/index.html",

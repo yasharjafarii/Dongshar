@@ -2,9 +2,16 @@
 // plain Node HTTP server, with SQLite replacing D1 and `public/` served
 // in place of Workers Static Assets. Used by the Dockerfile for Coolify.
 import http from "node:http";
+import { gzip, brotliCompress, constants as zlibConstants } from "node:zlib";
+import { promisify } from "node:util";
 import { openDatabase } from "./database.mjs";
 import { assetHandler } from "./assets.mjs";
 import worker, { scheduled } from "../src/worker.js";
+
+const gzipAsync = promisify(gzip),
+  brotliAsync = promisify(brotliCompress),
+  compressible =
+    /^(?:text\/|application\/(?:json|javascript|manifest\+json|xml)|image\/svg\+xml)/i;
 
 const port = Number(process.env.PORT || 3000);
 const dbFile = process.env.DB_PATH || "data/dong.db";
@@ -63,7 +70,7 @@ function body(req) {
   });
 }
 
-async function send(res, response, method) {
+async function send(res, response, method, acceptEncoding = "") {
   res.statusCode = response.status;
   const cookies =
     typeof response.headers.getSetCookie === "function"
@@ -77,7 +84,34 @@ async function send(res, response, method) {
   // the file the equivalent GET would return.
   if (method === "HEAD" || [204, 304].includes(response.status))
     return res.end();
-  res.end(Buffer.from(await response.arrayBuffer()));
+  let body = Buffer.from(await response.arrayBuffer());
+  const contentType = String(response.headers.get("content-type") || "");
+  if (
+    response.status === 200 &&
+    body.length >= 1024 &&
+    !response.headers.get("content-encoding") &&
+    compressible.test(contentType)
+  ) {
+    // Compress at the origin so the tunnel and slow mobile links transfer a
+    // fraction of the bytes for JSON and application modules.
+    if (/\bbr\b/i.test(acceptEncoding)) {
+      body = await brotliAsync(body, {
+        params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 },
+      });
+      res.setHeader("Content-Encoding", "br");
+    } else if (/\bgzip\b/i.test(acceptEncoding)) {
+      body = await gzipAsync(body, { level: 6 });
+      res.setHeader("Content-Encoding", "gzip");
+    } else {
+      return res.end(body);
+    }
+    res.setHeader("Content-Length", String(body.length));
+    const vary = res.getHeader("Vary");
+    if (!vary) res.setHeader("Vary", "Accept-Encoding");
+    else if (!String(vary).includes("Accept-Encoding"))
+      res.setHeader("Vary", `${vary}, Accept-Encoding`);
+  }
+  res.end(body);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -111,7 +145,12 @@ const server = http.createServer(async (req, res) => {
         body: payload && payload.length ? payload : undefined,
       },
     );
-    await send(res, await worker.fetch(request, env), req.method);
+    await send(
+      res,
+      await worker.fetch(request, env),
+      req.method,
+      String(req.headers["accept-encoding"] || ""),
+    );
   } catch (error) {
     console.error(error);
     if (!res.headersSent) {

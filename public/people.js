@@ -325,9 +325,6 @@ export function createPeopleUI(ctx) {
       ].includes(action)
     ) {
       if (!guard()) return true;
-      el.disabled = true;
-      await refresh();
-      el.disabled = false;
       if (action === "person-settle") {
         const c = el.dataset.currency,
           v = S.person.balances[c] || 0;
@@ -374,8 +371,8 @@ export function createPeopleUI(ctx) {
         "DELETE",
       );
       modal.close();
-      await refresh();
       toast("تراکنش حذف شد");
+      await refresh();
     } else if (action === "person-delete") {
       const a = S.person.account;
       showModal(
@@ -390,8 +387,8 @@ export function createPeopleUI(ctx) {
       S.person = null;
       S.personId = null;
       S.view = "people";
-      await refresh();
       toast("دوست حذف شد");
+      await refresh();
     } else if (action === "person-share") await share();
     else if (action === "person-make-link") {
       if (!guard()) return true;
@@ -474,8 +471,8 @@ export function createPeopleUI(ctx) {
         ...Object.fromEntries(f),
       });
       modal.close();
-      await open(r.id);
       toast("دوست اضافه شد؛ بدون ارسال دعوت");
+      await open(r.id);
     } else if (form.id === "personal-entry-form") {
       const b = readEntry(form);
       await api(
@@ -484,8 +481,8 @@ export function createPeopleUI(ctx) {
         b,
       );
       modal.close();
-      await refresh();
       toast("تراکنش ثبت شد");
+      await refresh();
     } else if (form.id === "personal-settings-form") {
       await api("/people/" + S.personId, "PUT", {
         name: f.get("name"),
@@ -493,8 +490,8 @@ export function createPeopleUI(ctx) {
         archived: !!f.get("archived"),
       });
       modal.close();
-      await refresh();
       toast("اطلاعات دوست ذخیره شد");
+      await refresh();
     }
     return true;
   }

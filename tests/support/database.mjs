@@ -48,7 +48,7 @@ export function environment() {
 }
 export function client(env, ip) {
   let cookie = "";
-  return async (path, method = "GET", body, origin = "https://dong.test") => {
+  return async (path, method = "GET", body, origin = "https://dong.test", extra = {}) => {
     const r = await worker.fetch(
       new Request("https://dong.test/api" + path, {
         method,
@@ -57,6 +57,7 @@ export function client(env, ip) {
           "Content-Type": "application/json",
           "CF-Connecting-IP": ip,
           Cookie: cookie,
+          ...extra,
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       }),

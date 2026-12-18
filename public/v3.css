@@ -283,3 +283,28 @@
     width: 100%;
   }
 }
+
+#progress {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 3px;
+  z-index: 1000;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, #16a34a, #22c55e, #86efac);
+  transform-origin: right center;
+  transition: opacity 0.15s ease;
+}
+#progress.active {
+  opacity: 1;
+  animation: dong-progress 1.1s ease-in-out infinite;
+}
+@keyframes dong-progress {
+  0% { transform: scaleX(0.08) translateX(0); }
+  50% { transform: scaleX(0.55) translateX(-25%); }
+  100% { transform: scaleX(0.15) translateX(-100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #progress.active { animation-duration: 2.5s; }
+}

@@ -1,5 +1,83 @@
 import { personalDelta, personalEntry } from "../public/personal-ledger.js";
 
+function exposedAccount(a, userId) {
+  return {
+    id: a.id,
+    name: a.owner === userId ? a.name : a.owner_name,
+    currency: a.currency,
+    owner: a.owner,
+    is_owner: a.owner === userId,
+    shared: !!a.peer_user_id,
+    counterparty_id: a.owner === userId ? a.peer_user_id : a.owner,
+    peer_name: a.owner === userId ? a.peer_name : a.owner_name,
+    personal_note: a.owner === userId ? a.personal_note : "",
+    archived: a.archived,
+    created_at: a.created_at,
+  };
+}
+
+export async function peopleListData({ env, user, all }) {
+  const [accounts, totals] = await Promise.all([
+    all(
+      env,
+      "SELECT a.*,u.name AS owner_name,p.name AS peer_name FROM personal_accounts a JOIN users u ON u.id=a.owner LEFT JOIN users p ON p.id=a.peer_user_id WHERE a.owner=? OR a.peer_user_id=? ORDER BY a.created_at DESC,a.id",
+      user.id,
+      user.id,
+    ),
+    all(
+      env,
+      "SELECT e.account_id,e.currency,SUM(e.owner_delta) AS balance,COUNT(*) AS count FROM personal_entries e JOIN personal_accounts a ON a.id=e.account_id WHERE e.deleted=0 AND (a.owner=? OR a.peer_user_id=?) GROUP BY e.account_id,e.currency",
+      user.id,
+      user.id,
+    ),
+  ]);
+  return accounts.map((a) => ({
+    ...exposedAccount(a, user.id),
+    balances: Object.fromEntries(
+      totals
+        .filter((t) => t.account_id === a.id)
+        .map((t) => [t.currency, a.owner === user.id ? t.balance : -t.balance]),
+    ),
+    entry_count: totals
+      .filter((t) => t.account_id === a.id)
+      .reduce((s, t) => s + t.count, 0),
+  }));
+}
+
+export async function personalDetailData({ env, user, one, all }, id) {
+  const a = await one(
+    env,
+    "SELECT a.*,u.name AS owner_name,p.name AS peer_name FROM personal_accounts a JOIN users u ON u.id=a.owner LEFT JOIN users p ON p.id=a.peer_user_id WHERE a.id=? AND (a.owner=? OR a.peer_user_id=?)",
+    id,
+    user.id,
+    user.id,
+  );
+  if (!a) return null;
+  const isOwner = a.owner === user.id;
+  const [entries, activity] = await Promise.all([
+    all(
+      env,
+      "SELECT * FROM personal_entries WHERE account_id=? AND deleted=0 ORDER BY date DESC,created_at DESC,id",
+      id,
+    ),
+    all(
+      env,
+      "SELECT a.*,COALESCE(a.imported_author,u.name) AS name FROM personal_activity a JOIN users u ON u.id=a.user_id WHERE a.account_id=? ORDER BY a.created_at DESC,a.rowid DESC LIMIT 100",
+      id,
+    ),
+  ]);
+  const converted = entries.map((e) => personalEntry(e, isOwner));
+  return {
+    account: exposedAccount(a, user.id),
+    entries: converted,
+    activity,
+    balances: converted.reduce(
+      (t, e) => ((t[e.currency] = (t[e.currency] || 0) + e.my_delta), t),
+      {},
+    ),
+  };
+}
+
 export async function personalRoute(ctx) {
   const {
     path,
@@ -41,49 +119,9 @@ export async function personalRoute(ctx) {
     if (!a) fail("حساب فردی پیدا نشد یا دسترسی ندارید", 404);
     return a;
   };
-  const exposed = (a) => ({
-    id: a.id,
-    name: a.owner === user.id ? a.name : a.owner_name,
-    currency: a.currency,
-    owner: a.owner,
-    is_owner: a.owner === user.id,
-    shared: !!a.peer_user_id,
-    counterparty_id: a.owner === user.id ? a.peer_user_id : a.owner,
-    peer_name: a.owner === user.id ? a.peer_name : a.owner_name,
-    personal_note: a.owner === user.id ? a.personal_note : "",
-    archived: a.archived,
-    created_at: a.created_at,
-  });
-  if (path === "/people" && method === "GET") {
-    const accounts = await all(
-      env,
-      "SELECT a.*,u.name AS owner_name,p.name AS peer_name FROM personal_accounts a JOIN users u ON u.id=a.owner LEFT JOIN users p ON p.id=a.peer_user_id WHERE a.owner=? OR a.peer_user_id=? ORDER BY a.created_at DESC,a.id",
-      user.id,
-      user.id,
-    );
-    const totals = await all(
-      env,
-      "SELECT e.account_id,e.currency,SUM(e.owner_delta) AS balance,COUNT(*) AS count FROM personal_entries e JOIN personal_accounts a ON a.id=e.account_id WHERE e.deleted=0 AND (a.owner=? OR a.peer_user_id=?) GROUP BY e.account_id,e.currency",
-      user.id,
-      user.id,
-    );
-    return json({
-      people: accounts.map((a) => ({
-        ...exposed(a),
-        balances: Object.fromEntries(
-          totals
-            .filter((t) => t.account_id === a.id)
-            .map((t) => [
-              t.currency,
-              a.owner === user.id ? t.balance : -t.balance,
-            ]),
-        ),
-        entry_count: totals
-          .filter((t) => t.account_id === a.id)
-          .reduce((s, t) => s + t.count, 0),
-      })),
-    });
-  }
+  const exposed = (a) => exposedAccount(a, user.id);
+  if (path === "/people" && method === "GET")
+    return json({ people: await peopleListData({ env, user, all }) });
   if (path === "/people" && method === "POST") {
     const id = str(b.requestId, 36);
     if (!/^[a-f0-9-]{36}$/.test(id)) fail("شناسهٔ درخواست معتبر نیست");
@@ -146,28 +184,9 @@ export async function personalRoute(ctx) {
     a = await getAccount(id),
     isOwner = a.owner === user.id;
   if (!sub && method === "GET") {
-    const [entries, activity] = await Promise.all([
-      all(
-        env,
-        "SELECT * FROM personal_entries WHERE account_id=? AND deleted=0 ORDER BY date DESC,created_at DESC,id",
-        id,
-      ),
-      all(
-        env,
-        "SELECT a.*,COALESCE(a.imported_author,u.name) AS name FROM personal_activity a JOIN users u ON u.id=a.user_id WHERE a.account_id=? ORDER BY a.created_at DESC,a.rowid DESC LIMIT 100",
-        id,
-      ),
-    ]);
-    const converted = entries.map((e) => personalEntry(e, isOwner));
-    return json({
-      account: exposed(a),
-      entries: converted,
-      activity,
-      balances: converted.reduce(
-        (t, e) => ((t[e.currency] = (t[e.currency] || 0) + e.my_delta), t),
-        {},
-      ),
-    });
+    const data = await personalDetailData(ctx, id);
+    if (!data) fail("حساب پیدا نشد یا دسترسی ندارید", 404);
+    return json(data);
   }
   if (!sub && method === "PUT") {
     if (!isOwner)
