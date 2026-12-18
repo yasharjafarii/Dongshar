@@ -347,7 +347,7 @@ function renderContent() {
     b = balances(d.expenses, d.settlements),
     c = g.currency,
     my = b[c]?.[myGroupId()] || 0;
-  const intro = `<div class="intro between"><div><div class="flex"><h1>${esc(g.name)}</h1><span class="tag">${num(d.members.filter((m) => !m.removed).length)} نفر</span></div><p>${S.view === "group" ? "همهٔ خرج‌ها یک‌جا؛ با خیال راحت کنار هم باشید." : S.view === "reports" ? "تصویر روشن‌تری از خرج‌های مشترک." : "داستان حساب‌وکتاب این گروه."}</p></div><button class="btn primary" data-action="new-expense" ${g.archived ? "disabled" : ""}>${icon("plus")} هزینهٔ جدید</button></div>${g.archived ? '<div class="notice">این گروه بایگانی شده است. مدیر می‌تواند از تنظیمات آن را فعال کند.</div>' : ""}`;
+  const intro = `<div class="intro between"><div><div class="flex"><h1>${esc(g.name)}</h1><span class="tag">${num(d.members.filter((m) => !m.removed).length)} نفر</span></div><p>${S.view === "group" ? "همهٔ خرج‌ها یک‌جا؛ با خیال راحت کنار هم باشید." : S.view === "reports" ? "تصویر روشن‌تری از خرج‌های مشترک." : "داستان حساب‌وکتاب این گروه."}</p></div><div class="flex">${g.owner === S.user.id ? `<button class="btn secondary" data-action="delete-group" data-id="${g.id}">${icon("trash")} حذف گروه</button>` : ""}<button class="btn primary" data-action="new-expense" ${g.archived ? "disabled" : ""}>${icon("plus")} هزینهٔ جدید</button></div></div>${g.archived ? '<div class="notice">این گروه بایگانی شده است. مدیر می‌تواند از تنظیمات آن را فعال کند.</div>' : ""}`;
   if (S.view === "activity") {
     target.innerHTML =
       intro +
@@ -526,7 +526,7 @@ function renderSettings(target) {
     <div class="quick-actions"><button class="btn primary" data-action="account-backup">${icon("file")} دانلود بکاپ کامل</button>
     <button class="btn secondary" data-action="account-restore">ورود از فایل بکاپ</button></div>
     <span id="backup-status" role="status"></span></div></section>`;
-  target.innerHTML = `<div class="intro"><h1>تنظیمات</h1><p>حساب شما و تنظیمات گروه جاری.</p></div>${securityUI.panel()}${backupPanel}<section class="card theme-settings"><h2>ظاهر برنامه</h2>${peopleUI.themePicker()}</section><div class="content-grid"><section class="card"><div class="card-head"><h2>پروفایل من</h2></div><div class="card-body"><form id="profile-form"><div class="field"><label for="profile-name">نام نمایشی</label><input id="profile-name" name="name" value="${esc(S.user.name)}" required maxlength="60"></div><p class="muted small">${esc(S.user.email)}</p>${actions("ذخیرهٔ نام")}</form></div></section>${g ? `<section class="card"><div class="card-head"><h2>گروه ${esc(g.name)}</h2></div><div class="card-body">${g.owner === S.user.id ? `<form id="group-settings"><div class="field"><label for="group-name">نام گروه</label><input id="group-name" name="name" value="${esc(g.name)}" required maxlength="80"></div><label class="flex"><input type="checkbox" name="archived" ${g.archived ? "checked" : ""}> بایگانی گروه</label>${actions("ذخیرهٔ گروه")}</form><button class="btn secondary" style="margin-top:15px" data-action="rotate-invite">باطل کردن لینک دعوت قبلی</button>` : '<p class="muted small">تنظیمات گروه در اختیار سازندهٔ آن است.</p>'}</div></section>` : ""}</div><div class="notice" style="margin-top:24px">کلید بازیابی را در جای امن نگه دارید. بازیابی ایمیلی پس از تنظیم سرویس ارسال توسط مدیر سایت فعال است. برای نصب روی موبایل، از منوی مرورگر «افزودن به صفحهٔ اصلی» را انتخاب کنید.</div>`;
+  target.innerHTML = `<div class="intro"><h1>تنظیمات</h1><p>حساب شما و تنظیمات گروه جاری.</p></div>${securityUI.panel()}${backupPanel}<section class="card theme-settings"><h2>ظاهر برنامه</h2>${peopleUI.themePicker()}</section><div class="content-grid"><section class="card"><div class="card-head"><h2>پروفایل من</h2></div><div class="card-body"><form id="profile-form"><div class="field"><label for="profile-name">نام نمایشی</label><input id="profile-name" name="name" value="${esc(S.user.name)}" required maxlength="60"></div><p class="muted small">${esc(S.user.email)}</p>${actions("ذخیرهٔ نام")}</form></div></section>${g ? `<section class="card"><div class="card-head"><h2>گروه ${esc(g.name)}</h2></div><div class="card-body">${g.owner === S.user.id ? `<form id="group-settings"><div class="field"><label for="group-name">نام گروه</label><input id="group-name" name="name" value="${esc(g.name)}" required maxlength="80"></div><label class="flex"><input type="checkbox" name="archived" ${g.archived ? "checked" : ""}> بایگانی گروه</label>${actions("ذخیرهٔ گروه")}</form><div class="flex" style="margin-top:15px"><button class="btn secondary" data-action="rotate-invite">باطل کردن لینک دعوت قبلی</button><button class="btn danger" data-action="delete-group" data-id="${g.id}">${icon("trash")} حذف گروه</button></div>` : '<p class="muted small">تنظیمات گروه در اختیار سازندهٔ آن است.</p>'}</div></section>` : ""}</div><div class="notice" style="margin-top:24px">کلید بازیابی را در جای امن نگه دارید. بازیابی ایمیلی پس از تنظیم سرویس ارسال توسط مدیر سایت فعال است. برای نصب روی موبایل، از منوی مرورگر «افزودن به صفحهٔ اصلی» را انتخاب کنید.</div>`;
 }
 
 async function refresh(force = true) {
@@ -1165,6 +1165,27 @@ document.addEventListener("click", async (event) => {
       } finally {
         el.disabled = false;
       }
+      return;
+    }
+    if (a === "delete-group") {
+      confirmModal(
+        "حذف گروه",
+        "همهٔ هزینه‌ها، تسویه‌ها، اعضا، فعالیت‌ها و لینک‌های دعوت این گروه برای همیشه حذف می‌شوند و قابل بازگشت نیستند.",
+        "confirm-delete-group",
+        id,
+      );
+      return;
+    }
+    if (a === "confirm-delete-group") {
+      if (!guard()) return;
+      el.disabled = true;
+      await api("/groups/" + id, "DELETE");
+      modal.close();
+      S.selected = null;
+      S.data = null;
+      S.view = "groups";
+      await refresh();
+      toast("گروه حذف شد");
       return;
     }
     if (a === "delete-expense") {

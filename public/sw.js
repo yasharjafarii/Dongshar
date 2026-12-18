@@ -1,5 +1,5 @@
 // Cache only public application assets. Financial data and authentication never enter this cache.
-const CACHE = "dong-shell-v9-pwa-icons";
+const CACHE = "dong-shell-v10-delete-actions";
 const ASSETS = [
   "/",
   "/index.html",

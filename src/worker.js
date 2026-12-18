@@ -668,6 +668,43 @@ async function api(request, env) {
     ]);
     return json({ ok: true });
   }
+  if (!sub && method === "DELETE") {
+    if (group.owner !== user.id)
+      fail("فقط سازندهٔ گروه می‌تواند گروه را حذف کند", 403);
+    await env.DB.batch([
+      stmt(env, "DELETE FROM statement_links WHERE group_id=?", g),
+      stmt(
+        env,
+        "DELETE FROM item_settlements WHERE (scope='group' AND source_id IN (SELECT id FROM expenses WHERE group_id=?)) OR payment_id IN (SELECT id FROM settlements WHERE group_id=?)",
+        g,
+        g,
+      ),
+      stmt(
+        env,
+        "DELETE FROM bulk_item_closures WHERE scope='group' AND source_id IN (SELECT id FROM expenses WHERE group_id=?)",
+        g,
+      ),
+      stmt(
+        env,
+        "DELETE FROM batch_payments WHERE payment_id IN (SELECT id FROM settlements WHERE group_id=?)",
+        g,
+      ),
+      stmt(
+        env,
+        "DELETE FROM comments WHERE expense_id IN (SELECT id FROM expenses WHERE group_id=?)",
+        g,
+      ),
+      stmt(env, "DELETE FROM activity WHERE group_id=?", g),
+      stmt(env, "DELETE FROM recurring WHERE group_id=?", g),
+      stmt(env, "DELETE FROM imports WHERE group_id=?", g),
+      stmt(env, "DELETE FROM expenses WHERE group_id=?", g),
+      stmt(env, "DELETE FROM settlements WHERE group_id=?", g),
+      stmt(env, "DELETE FROM group_participants WHERE group_id=?", g),
+      stmt(env, "DELETE FROM members WHERE group_id=?", g),
+      stmt(env, "DELETE FROM groups WHERE id=?", g),
+    ]);
+    return json({ ok: true });
+  }
   if (sub === "invite" && method === "POST") {
     if (group.owner !== user.id) fail("فقط سازندهٔ گروه دسترسی دارد", 403);
     const invite = token();

@@ -188,6 +188,44 @@ export async function personalRoute(ctx) {
     ]);
     return json({ ok: true });
   }
+  if (!sub && method === "DELETE") {
+    if (!isOwner)
+      fail("فقط سازنده می‌تواند این دوست را حذف کند", 403);
+    await env.DB.batch([
+      stmt(
+        env,
+        "DELETE FROM statement_links WHERE account_id=? OR participant_id IN (SELECT id FROM group_participants WHERE contact_id=?)",
+        id,
+        id,
+      ),
+      stmt(
+        env,
+        "DELETE FROM item_settlements WHERE (scope='person' AND (source_id IN (SELECT id FROM personal_entries WHERE account_id=?) OR payment_id IN (SELECT id FROM personal_entries WHERE account_id=?))) OR payment_id IN (SELECT id FROM personal_entries WHERE account_id=?)",
+        id,
+        id,
+        id,
+      ),
+      stmt(
+        env,
+        "DELETE FROM bulk_item_closures WHERE scope='person' AND source_id IN (SELECT id FROM personal_entries WHERE account_id=?)",
+        id,
+      ),
+      stmt(
+        env,
+        "DELETE FROM batch_payments WHERE payment_id IN (SELECT id FROM personal_entries WHERE account_id=?)",
+        id,
+      ),
+      stmt(
+        env,
+        "UPDATE group_participants SET contact_id=NULL WHERE contact_id=?",
+        id,
+      ),
+      stmt(env, "DELETE FROM personal_activity WHERE account_id=?", id),
+      stmt(env, "DELETE FROM personal_entries WHERE account_id=?", id),
+      stmt(env, "DELETE FROM personal_accounts WHERE id=?", id),
+    ]);
+    return json({ ok: true });
+  }
   if (sub === "invite" && ["POST", "DELETE"].includes(method)) {
     if (!isOwner) fail("فقط سازندهٔ حساب می‌تواند لینک اتصال بسازد", 403);
     if (a.peer_user_id) fail("این حساب قبلاً به دوست شما متصل شده است");

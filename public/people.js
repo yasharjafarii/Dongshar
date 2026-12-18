@@ -109,7 +109,7 @@ export function createPeopleUI(ctx) {
     }
     const a = d.account,
       bs = Object.keys(d.balances).length ? d.balances : { [a.currency]: 0 };
-    target.innerHTML = `<div class="intro between"><div><button class="small muted" data-action="view" data-value="people">→ بازگشت به دوستان</button><div class="flex">${avatar(a.name)}<h1>حساب با ${esc(a.name)}</h1></div><p>${a.shared ? "این دفتر برای هر دو نفر مشترک است؛ هرکس ماندهٔ خودش را می‌بیند." : "دوست شما نیازی به حساب دنگشار ندارد؛ این دفتر فقط برای شماست."}</p></div><div class="flex">${a.is_owner ? `<button class="btn secondary" data-action="person-settings">${icon("settings")} ویرایش دوست</button>` : ""}<button class="btn primary" data-action="person-entry" ${a.archived ? "disabled" : ""}>${icon("plus")} ثبت تراکنش</button></div></div>${a.archived ? '<div class="notice">این حساب بایگانی شده است. سازنده می‌تواند آن را دوباره فعال کند.</div>' : ""}${overallBanner(S.overview?.find((p) => p.accounts.some((x) => x.id === a.id)))}<div class="personal-balance-grid">${Object.entries(
+    target.innerHTML = `<div class="intro between"><div><button class="small muted" data-action="view" data-value="people">→ بازگشت به دوستان</button><div class="flex">${avatar(a.name)}<h1>حساب با ${esc(a.name)}</h1></div><p>${a.shared ? "این دفتر برای هر دو نفر مشترک است؛ هرکس ماندهٔ خودش را می‌بیند." : "دوست شما نیازی به حساب دنگشار ندارد؛ این دفتر فقط برای شماست."}</p></div><div class="flex">${a.is_owner ? `<button class="btn secondary" data-action="person-settings">${icon("settings")} ویرایش دوست</button><button class="btn danger" data-action="person-delete">${icon("trash")} ${a.shared ? "حذف حساب" : "حذف دوست"}</button>` : ""}<button class="btn primary" data-action="person-entry" ${a.archived ? "disabled" : ""}>${icon("plus")} ثبت تراکنش</button></div></div>${a.archived ? '<div class="notice">این حساب بایگانی شده است. سازنده می‌تواند آن را دوباره فعال کند.</div>' : ""}${overallBanner(S.overview?.find((p) => p.accounts.some((x) => x.id === a.id)))}<div class="personal-balance-grid">${Object.entries(
       bs,
     )
       .map(
@@ -376,6 +376,22 @@ export function createPeopleUI(ctx) {
       modal.close();
       await refresh();
       toast("تراکنش حذف شد");
+    } else if (action === "person-delete") {
+      const a = S.person.account;
+      showModal(
+        a.shared ? "حذف حساب مشترک" : "حذف دوست",
+        `<p>${a.shared ? `با حذف این حساب، دسترسی ${esc(a.peer_name || "دوست شما")} به این دفتر هم قطع می‌شود و همهٔ تراکنش‌ها، تاریخچه و لینک‌های مشاهدهٔ آن برای همیشه حذف می‌شوند.` : "همهٔ تراکنش‌ها، تاریخچه و لینک‌های مشاهدهٔ این دوست برای همیشه حذف می‌شوند."}</p><p class="notice">اگر این دوست در گروهی به‌عنوان مهمان ثبت شده باشد، سوابق گروه حفظ می‌شود اما ارتباط حساب فردی قطع می‌شود. این کار قابل بازگشت نیست.</p><div class="form-actions"><button class="btn secondary" data-action="close">انصراف</button><button class="btn danger" data-action="person-confirm-delete">تأیید حذف</button></div>`,
+      );
+    } else if (action === "person-confirm-delete") {
+      if (!guard()) return true;
+      el.disabled = true;
+      await api("/people/" + S.personId, "DELETE");
+      modal.close();
+      S.person = null;
+      S.personId = null;
+      S.view = "people";
+      await refresh();
+      toast("دوست حذف شد");
     } else if (action === "person-share") await share();
     else if (action === "person-make-link") {
       if (!guard()) return true;
