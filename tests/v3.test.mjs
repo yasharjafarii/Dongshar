@@ -227,6 +227,85 @@ test("Offline group friends and scoped anonymous statements support revocation w
   assert.deepEqual(env.db.prepare("PRAGMA foreign_key_check").all(), []);
 });
 
+test("Group member statement names who the member must settle with, without leaking unrelated activity", async () => {
+  const env = environment(),
+    a = client(env, "a"),
+    anon = client(env, "anon");
+  const host = await register(a, "host@test.com", "یاشار");
+  assert.equal(typeof host.id, "string");
+  const mahsa = (
+    await a("/people", "POST", {
+      requestId: crypto.randomUUID(),
+      name: "مهسا",
+      currency: "IRT",
+      note: "PRIVATE_MAHSA_NOTE",
+    })
+  ).data.id;
+  const reza = (
+    await a("/people", "POST", {
+      requestId: crypto.randomUUID(),
+      name: "رضا",
+      currency: "IRT",
+    })
+  ).data.id;
+  const gid = (
+    await a("/groups", "POST", { name: "سفر مشترک", currency: "IRT" })
+  ).data.id;
+  const base = "/groups/" + gid + "/members";
+  const mahsaMember = (await a(base, "POST", { account_id: mahsa })).data.id,
+    rezaMember = (await a(base, "POST", { account_id: reza })).data.id;
+  assert.equal(
+    (
+      await a("/groups/" + gid + "/expenses", "POST", {
+        title: "کافهٔ دو نفره",
+        amount: 100,
+        currency: "IRT",
+        date: "2026-10-03",
+        category: "food",
+        mode: "equal",
+        entries: [
+          { id: mahsaMember, value: 1 },
+          { id: rezaMember, value: 1 },
+        ],
+        payers: [{ id: rezaMember, value: 100 }],
+        note: "PRIVATE_KAFE_NOTE",
+      })
+    ).status,
+    200,
+  );
+  const mahsaLink = await a("/statements", "POST", {
+      scope: "group",
+      group_id: gid,
+      participant_id: mahsaMember,
+    }),
+    mahsaReport = await anon("/public/" + mahsaLink.data.token);
+  assert.equal(mahsaReport.status, 200);
+  assert.equal(mahsaReport.data.scope, "group");
+  assert.equal(mahsaReport.data.balances.IRT, -50);
+  assert.equal(mahsaReport.data.sections[0].balances.IRT, -50);
+  assert.deepEqual(mahsaReport.data.sections[0].transfers.IRT, [
+    { direction: "owes", counterparty: "رضا", amount: 50 },
+  ]);
+  const dryText = JSON.stringify(mahsaReport.data);
+  for (const secret of [
+    "PRIVATE_MAHSA_NOTE",
+    "PRIVATE_KAFE_NOTE",
+    "host@test.com",
+  ])
+    assert.equal(dryText.includes(secret), false, secret);
+  const rezaLink = await a("/statements", "POST", {
+      scope: "group",
+      group_id: gid,
+      participant_id: rezaMember,
+    }),
+    rezaReport = await anon("/public/" + rezaLink.data.token);
+  assert.equal(rezaReport.data.balances.IRT, 50);
+  assert.deepEqual(rezaReport.data.sections[0].transfers.IRT, [
+    { direction: "owed", counterparty: "مهسا", amount: 50 },
+  ]);
+  assert.deepEqual(env.db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
 test("A manual participant keeps historical identity after accepting an account and joining a group", async () => {
   const env = environment(),
     a = client(env, "host"),

@@ -235,6 +235,21 @@ async function requestAPI(path, method = "GET", body, contextPath = null) {
 function memberName(id) {
   return S.data?.members.find((m) => m.id === id)?.name || "عضو گروه";
 }
+function settlementRelations(balance, c) {
+  const relations = {};
+  for (const p of simplify(balance || {})) {
+    const amount = `${num(p.amount / 10 ** currencies[c].digits)} ${currencies[c].label}`;
+    (relations[p.sender] ||= []).push(
+      `بدهکار به ${esc(memberName(p.receiver))}: ${amount}`,
+    );
+    (relations[p.receiver] ||= []).push(
+      `طلبکار از ${esc(memberName(p.sender))}: ${amount}`,
+    );
+  }
+  for (const id of Object.keys(relations))
+    relations[id] = relations[id].join(" · ");
+  return relations;
+}
 function avatar(name) {
   return `<span class="avatar">${esc(name?.slice(0, 1) || "د")}</span>`;
 }
@@ -485,10 +500,11 @@ function renderContent() {
         (s, e) =>
           s + (e.allocations.find((x) => x.id === myGroupId())?.value || 0),
         0,
-      );
+      ),
+    relations = settlementRelations(b[c], c);
   target.innerHTML =
     intro +
-    `<section class="stats"><div class="stat featured"><div class="label">${icon("wallet")} ماندهٔ حساب شما</div><div class="value">${money(Math.abs(my), c)}</div><div class="small">${my > 0 ? "از جمع طلبکارید" : my < 0 ? "به جمع بدهکارید" : "همه‌چیز صاف و ساده است"} · ${currencies[c].label}</div></div><div class="stat"><div class="label">${icon("chart")} مجموع هزینه‌های گروه</div><div class="value">${money(total, c)}</div><div class="small muted">${num(d.expenses.filter((e) => e.currency === c).length)} هزینه ثبت‌شده با این واحد</div></div><div class="stat"><div class="label">${icon("groups")} سهم شما از هزینه‌ها</div><div class="value">${money(share, c)}</div><div class="small muted">با احتساب روش تقسیم هر هزینه</div></div></section><div class="content-grid"><section class="card"><div class="card-head"><h2>دفتر حساب گروه</h2><button class="small muted flex" data-action="export">${icon("file")} خروجی CSV</button></div><div class="tabs"><button data-action="tab" data-value="expenses" class="${S.tab === "expenses" ? "active" : ""}">هزینه‌ها <span class="pill">${num(d.expenses.length)}</span></button><button data-action="tab" data-value="settlements" class="${S.tab === "settlements" ? "active" : ""}">تسویه‌ها</button><button data-action="tab" data-value="recurring" class="${S.tab === "recurring" ? "active" : ""}">تکرارشونده</button></div><div class="filter ${S.tab === "expenses" ? "" : "hidden"}"><div class="search">${icon("search")}<input id="search" aria-label="جست‌وجوی هزینه" placeholder="جست‌وجو بین هزینه‌ها…" value="${esc(S.search)}"></div><select id="category-filter" aria-label="دسته‌بندی"><option value="">همهٔ دسته‌ها</option>${Object.entries(
+    `<section class="stats"><div class="stat featured"><div class="label">${icon("wallet")} ماندهٔ حساب شما</div><div class="value">${money(Math.abs(my), c)}</div><div class="small">${my > 0 ? "از جمع طلبکارید" : my < 0 ? "به جمع بدهکارید" : "همه‌چیز صاف و ساده است"} · ${currencies[c].label}${relations[myGroupId()] ? `<span class="member-settlement">${relations[myGroupId()]}</span>` : ""}</div></div><div class="stat"><div class="label">${icon("chart")} مجموع هزینه‌های گروه</div><div class="value">${money(total, c)}</div><div class="small muted">${num(d.expenses.filter((e) => e.currency === c).length)} هزینه ثبت‌شده با این واحد</div></div><div class="stat"><div class="label">${icon("groups")} سهم شما از هزینه‌ها</div><div class="value">${money(share, c)}</div><div class="small muted">با احتساب روش تقسیم هر هزینه</div></div></section><div class="content-grid"><section class="card"><div class="card-head"><h2>دفتر حساب گروه</h2><button class="small muted flex" data-action="export">${icon("file")} خروجی CSV</button></div><div class="tabs"><button data-action="tab" data-value="expenses" class="${S.tab === "expenses" ? "active" : ""}">هزینه‌ها <span class="pill">${num(d.expenses.length)}</span></button><button data-action="tab" data-value="settlements" class="${S.tab === "settlements" ? "active" : ""}">تسویه‌ها</button><button data-action="tab" data-value="recurring" class="${S.tab === "recurring" ? "active" : ""}">تکرارشونده</button></div><div class="filter ${S.tab === "expenses" ? "" : "hidden"}"><div class="search">${icon("search")}<input id="search" aria-label="جست‌وجوی هزینه" placeholder="جست‌وجو بین هزینه‌ها…" value="${esc(S.search)}"></div><select id="category-filter" aria-label="دسته‌بندی"><option value="">همهٔ دسته‌ها</option>${Object.entries(
       cats,
     )
       .map(
@@ -500,7 +516,7 @@ function renderContent() {
       )}</select></div><div id="ledger-list"></div><div class="card-footer">هزینه‌ها و تسویه‌ها برای همهٔ اعضای گروه قابل مشاهده‌اند.</div></section><aside class="stack aside-grid"><section class="card"><div class="card-head"><h2>حساب اعضا</h2><span class="muted small">${currencies[c].label}</span></div><div class="card-body">${d.members
       .map((m) => {
         const n = b[c]?.[m.id] || 0;
-        return `<div class="member-line">${avatar(m.name)}<span class="name">${esc(m.name)} ${m.removed ? "(حذف‌شده)" : ""} ${m.id === myGroupId() ? '<span class="muted small">(شما)</span>' : ""}</span><span class="amount ${n < 0 ? "negative" : "positive"}">${num(Math.abs(n) / 10 ** currencies[c].digits)}<small>${n > 0 ? "طلبکار" : n < 0 ? "بدهکار" : "تسویه"}</small></span>${g.owner === S.user.id && m.user_id !== g.owner && !m.removed && !g.archived ? `<button class="iconbtn" data-action="group-remove-member" data-id="${m.id}" aria-label="حذف ${esc(m.name)} از گروه">${icon("trash")}</button>` : ""}</div>${(() => {
+        return `<div class="member-line">${avatar(m.name)}<span class="name">${esc(m.name)} ${m.removed ? "(حذف‌شده)" : ""} ${m.id === myGroupId() ? '<span class="muted small">(شما)</span>' : ""}${relations[m.id] ? `<span class="member-settlement">${relations[m.id]}</span>` : ""}</span><span class="amount ${n < 0 ? "negative" : "positive"}">${num(Math.abs(n) / 10 ** currencies[c].digits)}<small>${n > 0 ? "طلبکار" : n < 0 ? "بدهکار" : "تسویه"}</small></span>${g.owner === S.user.id && m.user_id !== g.owner && !m.removed && !g.archived ? `<button class="iconbtn" data-action="group-remove-member" data-id="${m.id}" aria-label="حذف ${esc(m.name)} از گروه">${icon("trash")}</button>` : ""}</div>${(() => {
           const p = S.overview?.find((p) =>
             p.groups.some((x) => x.id === g.id && x.participant_id === m.id),
           );
@@ -610,8 +626,9 @@ function renderReports(target, intro, b) {
       )}</div><section class="card" style="margin-top:24px"><div class="card-head"><h2>ریز حساب اعضا</h2><button class="btn soft" data-action="balances">تسویهٔ گروه</button></div><div class="table-scroll"><table><thead><tr><th>عضو</th><th>واحد</th><th>پرداخت هزینه</th><th>سهم هزینه</th><th>مانده پس از تسویه</th></tr></thead><tbody>${Object.entries(
       b,
     )
-      .flatMap(([c, values]) =>
-        d.members.map(
+      .flatMap(([c, values]) => {
+        const relations = settlementRelations(values, c);
+        return d.members.map(
           (m) =>
             `<tr><td>${esc(m.name)}</td><td>${currencies[c].label}</td><td>${money(
               d.expenses
@@ -631,9 +648,9 @@ function renderReports(target, intro, b) {
                   0,
                 ),
               c,
-            )}</td><td class="${values[m.id] < 0 ? "negative" : "positive"}">${money(values[m.id] || 0, c)}</td></tr>`,
-        ),
-      )
+            )}</td><td class="${values[m.id] < 0 ? "negative" : "positive"}">${money(values[m.id] || 0, c)}${relations[m.id] ? `<small class="member-settlement">${relations[m.id]}</small>` : ""}</td></tr>`,
+        );
+      })
       .join("")}</tbody></table></div></section>`;
 }
 function renderSettings(target) {
@@ -766,7 +783,12 @@ function expenseForm(id) {
   expenseRequestId = crypto.randomUUID();
   const c = e?.currency || S.data.group.currency,
     defaults =
-      !e && S.data.group.defaults ? JSON.parse(S.data.group.defaults) : null;
+      !e && S.data.group.defaults ? JSON.parse(S.data.group.defaults) : null,
+    initialMode = e
+      ? e.mode === "equal"
+        ? "equal"
+        : "exact"
+      : defaults?.mode || "equal";
   showModal(
     e ? "ویرایش هزینه" : "ثبت یک هزینهٔ مشترک",
     `<form id="expense-form"><div class="field"><label for="expense-title">بابت چی هزینه کردید؟</label><input id="expense-title" name="title" value="${esc(e?.title || "")}" required maxlength="120" placeholder="مثلاً شام دورهمی"></div><div class="fields"><div class="field"><label for="amount">مبلغ کل</label><input id="amount" name="amount" value="${e ? plain(e.amount, c) : ""}" inputmode="decimal" required placeholder="۰"></div><div class="field"><label for="expense-currency">واحد پول</label><select id="expense-currency" name="currency">${currencyOptions(c)}</select></div>${dateInput("date", e?.date || today())}<div class="field"><label for="category">دسته‌بندی</label><select id="category" name="category">${Object.entries(
@@ -794,7 +816,7 @@ function expenseForm(id) {
     ]
       .map(
         ([k, v]) =>
-          `<option value="${k}" ${(e ? "exact" : defaults?.mode || "equal") === k ? "selected" : ""}>${v}</option>`,
+          `<option value="${k}" ${initialMode === k ? "selected" : ""}>${v}</option>`,
       )
       .join(
         "",
@@ -808,8 +830,10 @@ function expenseForm(id) {
       })
       .join(
         "",
-      )}<div id="split-preview" class="split-preview" aria-live="polite"></div></div>${e ? "" : '<label class="flex small"><input type="checkbox" name="saveDefault"> این روش درصدی/سهمی را پیش‌فرض گروه کن</label>'}<div class="fields" style="margin-top:17px"><div class="field"><label for="cadence">تکرار خودکار</label><select id="cadence" name="cadence" ${e ? "disabled" : ""}><option value="">بدون تکرار</option><option value="weekly">هفتگی</option><option value="monthly">ماهانه</option></select>${e ? '<p class="help">ویرایش این هزینه، برنامهٔ تکرار قبلی را تغییر نمی‌دهد.</p>' : ""}</div><div class="field"><label for="receipt">عکس رسید (اختیاری)</label><input id="receipt" name="receipt" type="file" accept="image/jpeg,image/png,image/webp"><p class="help">حداکثر ۲۵۰ کیلوبایت${e?.has_receipt ? " · رسید فعلی حفظ می‌شود" : ""}</p></div></div><div class="field"><label for="note">یادداشت</label><textarea id="note" name="note" maxlength="2000" placeholder="چیزی هست که بقیه باید بدانند؟">${esc(e?.note || "")}</textarea></div>${actions(e ? "ذخیرهٔ تغییرات" : "ثبت هزینه")}</form>`,
+      )}<div id="split-preview" class="split-preview" aria-live="polite"></div><p class="help">با تغییر افراد انتخاب‌شده، سهم‌ها به‌طور مساوی بین آن‌ها تقسیم می‌شود؛ بعد می‌توانید هر سهم را دستی تغییر دهید.</p></div>${e ? "" : '<label class="flex small"><input type="checkbox" name="saveDefault"> این روش درصدی/سهمی را پیش‌فرض گروه کن</label>'}<div class="fields" style="margin-top:17px"><div class="field"><label for="cadence">تکرار خودکار</label><select id="cadence" name="cadence" ${e ? "disabled" : ""}><option value="">بدون تکرار</option><option value="weekly">هفتگی</option><option value="monthly">ماهانه</option></select>${e ? '<p class="help">ویرایش این هزینه، برنامهٔ تکرار قبلی را تغییر نمی‌دهد.</p>' : ""}</div><div class="field"><label for="receipt">عکس رسید (اختیاری)</label><input id="receipt" name="receipt" type="file" accept="image/jpeg,image/png,image/webp"><p class="help">حداکثر ۲۵۰ کیلوبایت${e?.has_receipt ? " · رسید فعلی حفظ می‌شود" : ""}</p></div></div><div class="field"><label for="note">یادداشت</label><textarea id="note" name="note" maxlength="2000" placeholder="چیزی هست که بقیه باید بدانند؟">${esc(e?.note || "")}</textarea></div>${actions(e ? "ذخیرهٔ تغییرات" : "ثبت هزینه")}</form>`,
   );
+  const form = $("#expense-form");
+  if (form) form.dataset.split = sharesAreEqual(form) ? "auto" : "manual";
   updateSplit();
 }
 function readExpense(form) {
@@ -845,6 +869,58 @@ function readExpense(form) {
     cadence: f.get("cadence") || "",
     version: editing?.version,
   };
+}
+function rebalanceShares(f) {
+  const ids = $$("[data-member]:checked", f).map((x) => x.dataset.member);
+  if (!ids.length) return;
+  const mode = f.elements.mode.value,
+    c = f.elements.currency.value,
+    entries = ids.map((id) => ({ id, value: 1 })),
+    values = {};
+  if (mode === "percent") {
+    for (const x of split(10000, "equal", entries))
+      values[x.id] = String(x.value / 100);
+  } else if (mode === "exact") {
+    try {
+      const amount = minor(f.elements.amount.value, c);
+      for (const x of split(amount, "equal", entries))
+        values[x.id] = plain(x.value, c);
+    } catch {
+      f.dataset.split = "auto";
+      return;
+    }
+  } else {
+    for (const id of ids) values[id] = "1";
+  }
+  for (const box of $$("[data-member]", f)) {
+    const input = $("[data-share]", box.closest(".split-row"));
+    if (box.checked && input && values[box.dataset.member] !== undefined)
+      input.value = values[box.dataset.member];
+  }
+  f.dataset.split = "auto";
+}
+function sharesAreEqual(f) {
+  if (f.elements.mode.value !== "exact") return false;
+  try {
+    const c = f.elements.currency.value,
+      ids = $$("[data-member]:checked", f).map((x) => x.dataset.member);
+    if (!ids.length) return false;
+    return split(
+      minor(f.elements.amount.value, c),
+      "equal",
+      ids.map((id) => ({ id, value: 1 })),
+    ).every((x) => {
+      try {
+        return (
+          minor($(`[data-share="${x.id}"]`, f).value, c) === x.value
+        );
+      } catch {
+        return false;
+      }
+    });
+  } catch {
+    return false;
+  }
 }
 function updateSplit() {
   const f = $("#expense-form");
@@ -1231,6 +1307,7 @@ document.addEventListener("click", async (event) => {
       const f = $("#expense-form"),
         c = f.elements.currency.value;
       const apply = (r) => {
+        f.dataset.split = "manual";
         f.elements.amount.value = plain(r.amount, c);
         f.elements.note.value = (f.elements.note.value + "\n" + r.note)
           .trim()
@@ -1451,7 +1528,11 @@ document.addEventListener("input", (e) => {
     S.search = e.target.value;
     renderList();
   }
-  if (e.target.closest("#expense-form")) updateSplit();
+  const expenseForm = e.target.closest("#expense-form");
+  if (expenseForm) {
+    if (e.target.matches("[data-share]")) expenseForm.dataset.split = "manual";
+    updateSplit();
+  }
 });
 document.addEventListener("change", async (e) => {
   peopleUI.change(e);
@@ -1492,7 +1573,17 @@ document.addEventListener("change", async (e) => {
     S.category = e.target.value;
     renderList();
   }
-  if (e.target.closest("#expense-form")) updateSplit();
+  const expenseForm = e.target.closest("#expense-form");
+  if (expenseForm) {
+    if (e.target.matches("[data-member], #mode")) rebalanceShares(expenseForm);
+    else if (
+      e.target.matches("#amount, #expense-currency") &&
+      expenseForm.elements.mode.value === "exact" &&
+      expenseForm.dataset.split !== "manual"
+    )
+      rebalanceShares(expenseForm);
+    updateSplit();
+  }
 });
 document.addEventListener("submit", async (event) => {
   const form = event.target;

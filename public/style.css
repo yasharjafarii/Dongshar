@@ -548,6 +548,21 @@ h3 {
   flex: 1;
   font-size: 12px;
 }
+.member-settlement {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.7;
+}
+.member-line .member-settlement {
+  margin-top: 2px;
+}
+.stat .member-settlement {
+  margin-top: 4px;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 500;
+}
 .member-line .amount {
   font-size: 12px;
   text-align: left;
@@ -904,6 +919,9 @@ dialog::backdrop {
   font-size: 11px;
   color: #758665;
   margin-top: 8px;
+}
+.split-list .help {
+  margin-top: 6px;
 }
 .receipt {
   display: block;

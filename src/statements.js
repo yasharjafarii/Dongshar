@@ -1,5 +1,32 @@
 import { balances, simplify } from "../public/ledger.js";
 
+function viewerGroupSummary(expenses, settlements, names, viewerId) {
+  const net = {},
+    transfers = {};
+  for (const [c, b] of Object.entries(balances(expenses, settlements))) {
+    net[c] = b[viewerId] || 0;
+    transfers[c] = simplify(b).flatMap((p) => {
+      if (p.sender === viewerId)
+        return [
+          {
+            direction: "owes",
+            counterparty: names.get(p.receiver) || "عضو گروه",
+            amount: p.amount,
+          },
+        ];
+      if (p.receiver === viewerId)
+        return [
+          {
+            direction: "owed",
+            counterparty: names.get(p.sender) || "عضو گروه",
+            amount: p.amount,
+          },
+        ];
+      return [];
+    });
+  }
+  return { net, transfers };
+}
 function pairBalance(expenses, settlements, host, viewer) {
   const out = {};
   for (const [c, b] of Object.entries(balances(expenses, settlements))) {
@@ -100,7 +127,7 @@ export async function reportData(ctx, link) {
       );
     const ids = [...new Set(groups.map((g) => g.id))],
       marks = ids.map(() => "?").join(",");
-    const [expenses, payments] = await Promise.all([
+    const [expenses, payments, participants] = await Promise.all([
       all(
         env,
         `SELECT group_id,title,amount,currency,date,allocations,payers FROM expenses WHERE deleted=0 AND group_id IN (${marks}) ORDER BY date DESC,created_at DESC`,
@@ -109,6 +136,11 @@ export async function reportData(ctx, link) {
       all(
         env,
         `SELECT group_id,sender,receiver,amount,currency,date FROM settlements WHERE deleted=0 AND group_id IN (${marks}) ORDER BY date DESC`,
+        ...ids,
+      ),
+      all(
+        env,
+        `SELECT p.group_id,p.id,COALESCE(u.name,p.name) AS name FROM group_participants p LEFT JOIN users u ON u.id=p.user_id WHERE p.group_id IN (${marks})`,
         ...ids,
       ),
     ]);
@@ -161,13 +193,24 @@ export async function reportData(ctx, link) {
         });
       }
       rows.sort((a, b) => b.date.localeCompare(a.date));
-      sections.push({
+      const section = {
         title: g.name,
         kind: "group",
         balances: pairBalance(es, ps, g.host_id, g.viewer_id),
         rows,
         basis: "simplified-group",
-      });
+      };
+      if (link.scope === "group") {
+        const names = new Map(
+            participants
+              .filter((p) => p.group_id === g.id)
+              .map((p) => [p.id, p.name]),
+          ),
+          summary = viewerGroupSummary(es, ps, names, g.viewer_id);
+        section.balances = summary.net;
+        section.transfers = summary.transfers;
+      }
+      sections.push(section);
     }
   }
   const total = {};
@@ -175,6 +218,7 @@ export async function reportData(ctx, link) {
     for (const [c, n] of Object.entries(section.balances))
       total[c] = (total[c] || 0) + n;
   return {
+    scope: link.scope,
     host_name: host.name,
     viewer_name: viewerName,
     sections,

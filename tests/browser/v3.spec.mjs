@@ -85,8 +85,14 @@ test("Jalali calendar, offline group friend and anonymous read-only statement", 
     guest = await ctx.newPage();
   await guest.goto(link);
   await expect(
-    guest.getByRole("heading", { name: "سارا، حساب شما با یاشار" }),
+    guest.getByRole("heading", {
+      name: "سارا، صورتحساب شما در گروه سفر بدون دعوت",
+      exact: true,
+    }),
   ).toBeVisible();
+  await expect(guest.locator("body")).toContainText(
+    "شما به یاشار بدهکارید",
+  );
   await expect(guest.locator("body")).toContainText("شام سفر");
   await expect(guest.locator("body")).not.toContainText("راز خصوصی من");
   expect((await ctx.cookies()).length).toBe(0);
