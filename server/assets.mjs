@@ -26,6 +26,9 @@ const types = {
 };
 
 const cacheControl = (rel) => {
+  if (/^assets\/app-[a-f0-9]+\.(js|css)$/.test(rel))
+    return "public, max-age=31536000, immutable";
+  if (rel === "index.html" || rel === "sw.js") return "no-store";
   if (
     rel === "index.html" ||
     rel === "sw.js" ||
@@ -57,6 +60,7 @@ function response(file, rel, status = 200) {
       "Content-Type": types[ext] || "application/octet-stream",
       "Content-Length": String(file.body.length),
       "Cache-Control": cacheControl(rel),
+      ...(cacheControl(rel) === "no-store" ? { "Cloudflare-CDN-Cache-Control": "no-store" } : {}),
       "Last-Modified": file.stat.mtime.toUTCString(),
     },
   });

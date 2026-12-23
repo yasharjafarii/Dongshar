@@ -7,6 +7,7 @@ import { settleAllRoute } from "./settle-all.js";
 import { itemsRoute } from "./items.js";
 import { overview } from "./overview.js";
 import { bootstrapData, groupDetailData, meData } from "./bootstrap.js";
+import { shellPolicy } from "./shell-policy.js";
 import { removeMember } from "./remove-member.js";
 import { claimParticipant, addGroupFriend } from "./participants.js";
 import { publicStatement, statementRoute } from "./statements.js";
@@ -1153,7 +1154,7 @@ export default {
     headers.set("X-Frame-Options", "DENY");
     headers.set(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+      shellPolicy,
     );
     return new Response(response.body, { status: response.status, headers });
   },

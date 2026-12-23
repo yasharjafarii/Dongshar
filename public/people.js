@@ -24,6 +24,7 @@ export function createPeopleUI(ctx) {
     shell,
     download,
     currencyOptions,
+    beginNavigation,
   } = ctx;
   const $ = (s, r = document) => r.querySelector(s);
   let editing = null,
@@ -180,6 +181,7 @@ export function createPeopleUI(ctx) {
         activity: [],
       };
     }
+    if (!S.demo) beginNavigation();
     await refresh(false);
   }
   function newPerson() {

@@ -108,7 +108,7 @@ test("Service worker serves cached public assets without network and never inter
   );
   let response;
   handlers.fetch({
-    request: { method: "GET", url: "https://dong.test/app.js", mode: "cors" },
+    request: { method: "GET", url: "https://dong.test" + JSON.parse(fs.readFileSync(new URL("../public/build.json", import.meta.url))).js, mode: "cors" },
     respondWith: (r) => (response = r),
   });
   assert.equal(await response, cached);
@@ -124,4 +124,29 @@ test("Service worker serves cached public assets without network and never inter
         assert.fail("Private or external requests must not be cached"),
     });
   }
+});
+
+test("A failed service worker install cannot activate a partial release", async () => {
+  const handlers = {}, deleted = [], stored = [];
+  let activated = false, installs;
+  vm.runInNewContext(fs.readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"), {
+    URL, Response, AbortController, setTimeout, clearTimeout,
+    self: {
+      addEventListener: (name, fn) => handlers[name] = fn,
+      skipWaiting: async () => activated = true,
+    },
+    caches: {
+      open: async () => ({ put: async key => stored.push(key) }),
+      delete: async key => deleted.push(key),
+    },
+    fetch: async url => url === "/"
+      ? new Response(fs.readFileSync(new URL("../public/index.html", import.meta.url)))
+      : new Response("unavailable", { status: 503 }),
+  });
+  handlers.install({ waitUntil: p => installs = p });
+  await assert.rejects(installs, /Incomplete/);
+  assert.equal(activated, false);
+  assert.deepEqual(stored, ["/"]);
+  assert.equal(deleted.length, 1);
+  assert.match(deleted[0], /^dong-shell-v14-/);
 });

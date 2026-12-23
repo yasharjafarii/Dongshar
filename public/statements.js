@@ -114,7 +114,6 @@ export function createStatementUI(ctx) {
       toast("لینک باطل شد");
     } else if (a === "group-add-friend") {
       if (!guard()) return true;
-      await refresh();
       const candidates = S.people.filter(
         (p) =>
           !p.archived &&

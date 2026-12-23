@@ -2,6 +2,8 @@
 // plain Node HTTP server, with SQLite replacing D1 and `public/` served
 // in place of Workers Static Assets. Used by the Dockerfile for Coolify.
 import http from "node:http";
+import https from "node:https";
+import { readFileSync } from "node:fs";
 import { gzip, brotliCompress, constants as zlibConstants } from "node:zlib";
 import { promisify } from "node:util";
 import { openDatabase } from "./database.mjs";
@@ -114,10 +116,14 @@ async function send(res, response, method, acceptEncoding = "") {
   res.end(body);
 }
 
-const server = http.createServer(async (req, res) => {
+const OLD_HOSTS = new Set(["dong.yasharjafari.ir", "app.yasharjafari.ir"]);
+const PUBLIC_URL = "https://dongshar.yasharjafari.ir:8443";
+
+async function handle(req, res, secure = false) {
   try {
-    const host =
-      first(req.headers["x-forwarded-host"]) || req.headers.host || "localhost";
+    const forwardedHost = secure ? "" : first(req.headers["x-forwarded-host"]);
+    const host = forwardedHost || req.headers.host || "localhost";
+    const proto = secure ? "https" : scheme(req, host);
     if (
       (req.url === "/api/health" || req.url === "/healthz") &&
       (req.method === "GET" || req.method === "HEAD")
@@ -128,26 +134,50 @@ const server = http.createServer(async (req, res) => {
       });
       return res.end(JSON.stringify({ status: "ok" }));
     }
+    // The old tunnel hostname is unreliable from some networks; send page
+    // loads to the direct HTTPS origin while leaving API calls untouched.
+    const hostname = host.replace(/:\d+$/, "");
+    if (
+      OLD_HOSTS.has(hostname) &&
+      req.method === "GET" &&
+      /\btext\/html\b/i.test(String(req.headers.accept || ""))
+    ) {
+      res.writeHead(302, {
+        Location: PUBLIC_URL + (req.url || "/"),
+        "Cache-Control": "no-store",
+      });
+      return res.end();
+    }
     const headers = new Headers();
     for (const [key, value] of Object.entries(req.headers)) {
       if (value === undefined || skip.has(key)) continue;
+      if (secure && (key === "x-forwarded-proto" || key === "x-forwarded-for" || key === "x-forwarded-host" || key === "cf-connecting-ip"))
+        continue;
       headers.set(key, Array.isArray(value) ? value.join(", ") : value);
     }
-    headers.set("CF-Connecting-IP", clientIp(req));
+    if (secure) {
+      headers.set("x-forwarded-proto", "https");
+      headers.set("CF-Connecting-IP", req.socket.remoteAddress || "0.0.0.0");
+    } else {
+      headers.set("CF-Connecting-IP", clientIp(req));
+    }
     const payload = ["GET", "HEAD"].includes(req.method)
       ? undefined
       : await body(req);
     const request = new Request(
-      `${scheme(req, host)}://${host}${req.url || "/"}`,
+      `${proto}://${host}${req.url || "/"}`,
       {
         method: req.method,
         headers,
         body: payload && payload.length ? payload : undefined,
       },
     );
+    const handlerStart = performance.now();
+    const response = await worker.fetch(request, env);
+    res.setHeader("Server-Timing", `app;dur=${(performance.now() - handlerStart).toFixed(1)}`);
     await send(
       res,
-      await worker.fetch(request, env),
+      response,
       req.method,
       String(req.headers["accept-encoding"] || ""),
     );
@@ -158,7 +188,24 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ error: "خطای سرور؛ دوباره تلاش کنید" }));
     } else res.end();
   }
-});
+}
+
+const server = http.createServer((req, res) => handle(req, res, false));
+const servers = [server];
+if (process.env.TLS_CERT && process.env.TLS_KEY) {
+  const httpsPort = Number(process.env.HTTPS_PORT || 8443);
+  const httpsServer = https.createServer(
+    {
+      cert: readFileSync(process.env.TLS_CERT),
+      key: readFileSync(process.env.TLS_KEY),
+    },
+    (req, res) => handle(req, res, true),
+  );
+  servers.push(httpsServer);
+  httpsServer.listen(httpsPort, process.env.HTTPS_HOST || "0.0.0.0", () => {
+    console.log(`Dongshar listening on https://0.0.0.0:${httpsPort}`);
+  });
+}
 
 function scheduleDaily() {
   const next = new Date();
@@ -186,10 +233,14 @@ server.listen(port, process.env.HOST || "0.0.0.0", () => {
 
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
-    server.close(() => {
-      close();
-      process.exit(0);
-    });
+    let remaining = servers.length;
+    const done = () => {
+      if (--remaining === 0) {
+        close();
+        process.exit(0);
+      }
+    };
+    for (const s of servers) s.close(done);
     setTimeout(() => process.exit(0), 5000).unref();
   });
 }

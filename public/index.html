@@ -8,42 +8,25 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="دنگشار" />
-    <meta
-      name="description"
-      content="دنگشار؛ حساب‌وکتاب ساده برای لحظه‌های مشترک. هزینه‌ها را با دوستانتان تقسیم کنید."
-    />
+    <meta name="description" content="دنگشار؛ حساب‌وکتاب ساده برای لحظه‌های مشترک. هزینه‌ها را با دوستانتان تقسیم کنید." />
     <title>دنگشار — حساب‌ها روشن، دوستی‌ها ماندگار</title>
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.webmanifest?v=9" />
-    <link rel="preload" href="/fonts/Vazirmatn.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="modulepreload" href="/security.js" />
-    <link rel="modulepreload" href="/backup-format.js" />
-    <link rel="modulepreload" href="/settle-all.js" />
-    <link rel="modulepreload" href="/items.js" />
-    <link rel="modulepreload" href="/overview.js" />
-    <link rel="modulepreload" href="/jalali.js" />
-    <link rel="modulepreload" href="/calendar.js" />
-    <link rel="modulepreload" href="/statements.js" />
-    <link rel="modulepreload" href="/people.js" />
-    <link rel="modulepreload" href="/import.js" />
-    <link rel="modulepreload" href="/helpers.js" />
-    <link rel="modulepreload" href="/ledger.js" />
-    <script src="/theme.js"></script>
-    <link rel="stylesheet" href="/style.css" />
-    <link rel="stylesheet" href="/v3.css" />
-    <link rel="stylesheet" href="/themes.css" />
-    <script type="module" src="/app.js"></script>
+    <link rel="manifest" href="/manifest.webmanifest?v=14" />
+    <style>#boot{min-height:75vh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:20px;font-family:Tahoma,sans-serif;color:#163e36}#boot span{font-size:14px}#boot button[hidden]{display:none}</style>
+    <link id="app-style" rel="stylesheet" media="print" href="/assets/app-dbf17694b70a8ac0.css" />
   </head>
   <body>
     <div id="progress" aria-hidden="true"></div>
     <div id="app">
-      <div class="boot">
-        دنگشار<span>یک لحظه، حساب‌ها را آماده می‌کنیم…</span>
+      <div id="boot" class="boot" data-entry="/assets/app-c160d18ba1b10337.js">
+        دنگشار<span>در حال دریافت برنامه…</span>
+        <button id="boot-retry" type="button" class="btn primary" hidden>تلاش دوباره</button>
+        <noscript>برای اجرای برنامه، جاوااسکریپت مرورگر را فعال کنید.</noscript>
       </div>
     </div>
     <dialog id="modal"></dialog>
     <div id="toast" role="status" aria-live="polite"></div>
+    <script>(()=>{const t=document.getElementById("boot"),o=document.getElementById("boot-retry"),n=document.getElementById("app-style");n.addEventListener("load",()=>{n.media="all"}),n.sheet&&(n.media="all");let c=0,d,e;const r=()=>{t.isConnected&&(t.querySelector("span").textContent="\u062F\u0631\u06CC\u0627\u0641\u062A \u0628\u0631\u0646\u0627\u0645\u0647 \u06A9\u0627\u0645\u0644 \u0646\u0634\u062F. \u062F\u0648\u0628\u0627\u0631\u0647 \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F.",o.hidden=!1)},a=()=>{if(window.dongLoaded){location.reload();return}clearTimeout(d),e?.remove(),o.hidden=!0,t.querySelector("span").textContent="\u062F\u0631 \u062D\u0627\u0644 \u062F\u0631\u06CC\u0627\u0641\u062A \u0628\u0631\u0646\u0627\u0645\u0647\u2026",e=document.createElement("script"),e.src=t.dataset.entry+(c++?"?retry="+Date.now():""),e.async=!0,e.onerror=r,e.onload=()=>{clearTimeout(d),window.dongReady||r()},document.head.append(e),d=setTimeout(r,12e3)};o.addEventListener("click",a),a()})();</script>
   </body>
 </html>

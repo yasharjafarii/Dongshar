@@ -84,6 +84,8 @@ const S = {
   tab: "expenses",
   seq: 0,
   lastSync: 0,
+  loading: false,
+  loadError: "",
   auth: "login",
 };
 const app = $("#app"),
@@ -171,7 +173,7 @@ async function requestAPI(path, method = "GET", body, contextPath = null) {
   const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),
-    method === "GET" ? 20000 : 30000,
+    method === "GET" ? 12000 : 30000,
   );
   const headers = method === "GET" ? {} : { "Content-Type": "application/json" };
   if (method !== "GET" && contextPath) {
@@ -193,22 +195,31 @@ async function requestAPI(path, method = "GET", body, contextPath = null) {
       signal: controller.signal,
       credentials: "same-origin",
     });
-    const data = await r.json().catch(() => ({
-      error:
-        r.status >= 500
-          ? "سرور موقتاً در دسترس نیست؛ دوباره تلاش کنید"
-          : "پاسخ سرور نامعتبر است",
-    }));
+    let data;
+    try {
+      data = await r.json();
+    } catch (cause) {
+      if (controller.signal.aborted) throw cause;
+      const error = Error(r.status >= 500
+        ? "سرور موقتاً در دسترس نیست؛ دوباره تلاش کنید"
+        : "پاسخ سرور نامعتبر است؛ دوباره تلاش کنید");
+      error.transient = r.status >= 500;
+      throw error;
+    }
     if (!r.ok) {
       const error = Error(data.error || "درخواست انجام نشد");
       error.status = r.status;
       error.transient = r.status >= 500;
+      if (r.status === 401 && S.user && !S.demo && !path.startsWith("/auth/"))
+        endSession();
       throw error;
     }
     return data;
   } catch (error) {
     if (error.name === "AbortError")
-      throw Error("پاسخ سرور خیلی دیر رسید؛ دوباره تلاش کنید");
+      throw Error(method === "GET"
+        ? "دریافت اطلاعات طول کشید؛ دوباره تلاش کنید"
+        : "پاسخ ثبت نرسید؛ قبل از تکرار، حساب را تازه‌سازی و نتیجه را بررسی کنید");
     if (error instanceof TypeError) {
       const e = Error("ارتباط با سرور برقرار نشد؛ اتصال اینترنت را بررسی کنید");
       e.network = true;
@@ -330,6 +341,7 @@ const peopleUI = createPeopleUI({
   shell,
   download,
   currencyOptions,
+  beginNavigation,
 });
 const statementUI = createStatementUI({
   S,
@@ -351,6 +363,22 @@ function renderAuth() {
   const signup = S.auth === "register",
     recover = S.auth === "recover";
   app.innerHTML = `<div class="auth-theme">${peopleUI.themePicker()}</div><div class="auth-layout"><section class="auth-story"><div class="logo"><img src="/icon.svg" alt="">دنگشار</div><h1>خاطره‌ها مشترک،<br>حساب‌ها <em>روشن.</em></h1><p>برای سفرهای بی‌دغدغه، خانه‌های شلوغ و دورهمی‌هایی که دلت نمی‌خواهد تمام شوند.</p><div class="auth-art"><div class="between"><span>🌴 سفر آخر هفته</span><span class="pill">همه‌چیز مرتب است</span></div><div class="between"><span>سهم هر نفر</span><strong class="amount">۲۴۵٬۰۰۰ <small>تومان</small></strong></div><div class="flex">${avatar("س")}${avatar("م")}${avatar("ع")}<span class="small">حساب‌وکتاب ساده، دوستی ماندگار</span></div></div></section><section class="auth-form-wrap"><div class="auth-form"><h2>${signup ? "به دنگشار خوش آمدی" : recover ? "بازیابی حساب" : "دوباره سلام! 👋"}</h2><p>${signup ? "یک حساب بساز و دوستانت را دعوت کن." : recover ? "با کلید بازیابی، رمز جدیدی انتخاب کن." : "وارد شو؛ حساب‌وکتاب‌ها منتظرت هستند."}</p><form id="auth-form">${signup ? '<div class="field"><label for="name">نام شما</label><input id="name" name="name" autocomplete="name" maxlength="60" required placeholder="مثلاً یاشار"></div>' : ""}<div class="field"><label for="email">ایمیل</label><input id="email" name="email" type="email" autocomplete="email" dir="ltr" required placeholder="you@example.com"></div>${recover ? '<div class="field"><label for="recovery">کلید بازیابی</label><input id="recovery" name="recovery" dir="ltr" required></div>' : ""}<div class="field"><label for="password">${recover ? "رمز عبور جدید" : "رمز عبور"}</label><input id="password" name="password" type="password" minlength="10" maxlength="200" autocomplete="${signup || recover ? "new-password" : "current-password"}" required placeholder="حداقل ۱۰ نویسه"></div><div class="error" role="alert"></div><button type="submit" class="btn primary">${signup ? "ساخت حساب" : recover ? "تغییر رمز عبور" : "ورود به دنگشار"} ${icon("arrow")}</button></form><div class="switch">${signup ? "قبلاً ثبت‌نام کرده‌ای؟" : "تازه به جمع ما پیوستی؟"} <button data-action="auth-switch" data-value="${signup ? "login" : "register"}">${signup ? "ورود" : "ساخت حساب"}</button></div>${!signup ? '<div class="switch"><button data-action="auth-switch" data-value="recover">بازیابی با کلید اضطراری</button><button data-action="security-forgot">رمز را فراموش کرده‌ام؛ ارسال ایمیل</button></div>' : ""}<div class="divider">اول یک نگاهی بینداز</div><button class="btn secondary" data-action="demo">مشاهدهٔ نسخهٔ نمایشی ${icon("arrow")}</button><p class="help" style="text-align:center;margin-top:20px">فارسی، ساده و بدون تبلیغات</p><footer class="footer">این سایت و برنامه توسط یاشار جعفری ساخته شده است.</footer></div></section></div>`;
+}
+function endSession() {
+  S.seq++;
+  invalidateCache();
+  clearPendingBootstrap();
+  S.user = null;
+  S.data = null;
+  S.person = null;
+  S.personId = null;
+  S.groups = [];
+  S.selected = null;
+  S.loading = false;
+  S.loadError = "";
+  S.auth = "login";
+  modal.close();
+  renderAuth();
 }
 const secondaryViews = [
   ["activity", "clock", "فعالیت‌ها"],
@@ -397,6 +425,12 @@ function shell() {
 function renderContent() {
   const target = $("#content");
   if (!target) return;
+  if (S.loading || S.loadError) {
+    target.innerHTML = S.loadError
+      ? `<div class="empty" role="alert"><h3>دریافت اطلاعات انجام نشد</h3><p>${esc(S.loadError)}</p><button class="btn primary" data-action="refresh">تلاش دوباره</button></div>`
+      : '<div class="empty" role="status" aria-live="polite"><h3>در حال دریافت حساب…</h3><p>می‌توانید از فهرست، صفحهٔ دیگری را انتخاب کنید.</p></div>';
+    return;
+  }
   if (S.view === "home") {
     peopleUI.renderHome(target);
     return;
@@ -625,6 +659,8 @@ function bootstrapPath() {
   return "/bootstrap" + (query ? "?" + query : "");
 }
 function applyBootstrap(d) {
+  if (!d?.user?.id || !Array.isArray(d.groups) || !Array.isArray(d.people) || !Array.isArray(d.overview))
+    throw Error("پاسخ سرور نامعتبر است؛ دوباره تلاش کنید");
   S.user = d.user;
   S.groups = d.groups;
   S.people = d.people;
@@ -632,8 +668,8 @@ function applyBootstrap(d) {
   S.selected = S.groups.some((g) => g.id === S.selected)
     ? S.selected
     : S.groups.find((g) => !g.archived)?.id || S.groups[0]?.id || null;
-  if (Object.hasOwn(d, "person")) S.person = d.person;
-  if (Object.hasOwn(d, "group")) S.data = d.group;
+  if (Object.prototype.hasOwnProperty.call(d, "person")) S.person = d.person;
+  if (Object.prototype.hasOwnProperty.call(d, "group")) S.data = d.group;
   if (S.data && S.data.group?.id !== S.selected) S.data = null;
   if (S.person && S.person.account?.id !== S.personId) S.person = null;
   S.lastSync = Date.now();
@@ -648,7 +684,7 @@ function bootstrapCovers(data, path) {
   if (personId && data.person?.account?.id !== personId) return false;
   return true;
 }
-async function refresh(force = true) {
+async function refresh(force = true, { background = false } = {}) {
   if (S.demo) {
     shell();
     return;
@@ -656,22 +692,38 @@ async function refresh(force = true) {
   if (force) invalidateCache();
   const seq = ++S.seq;
   const path = bootstrapPath();
-  if (
-    pendingBootstrap &&
-    Date.now() - pendingBootstrap.at < 2000 &&
-    bootstrapCovers(pendingBootstrap.data, path)
-  ) {
-    const d = pendingBootstrap.data;
+  const view = S.view;
+  const current = () => seq === S.seq && view === S.view && path === bootstrapPath();
+  try {
+    let d;
+    if (
+      pendingBootstrap &&
+      Date.now() - pendingBootstrap.at < 2000 &&
+      bootstrapCovers(pendingBootstrap.data, path)
+    ) d = pendingBootstrap.data;
     clearPendingBootstrap();
-    if (seq !== S.seq) return;
+    d ??= await api(path);
+    if (!current() || (background && !canAutoRefresh())) return;
     applyBootstrap(d);
+    S.loading = false;
+    S.loadError = "";
     shell();
-    return;
+  } catch (error) {
+    if (!current()) return;
+    if (S.loading && S.user) {
+      S.loading = false;
+      S.loadError = error.message;
+      shell();
+    }
+    throw error;
   }
-  clearPendingBootstrap();
-  const d = await api(path);
-  if (seq !== S.seq) return;
-  applyBootstrap(d);
+}
+function beginNavigation() {
+  S.seq++;
+  S.loading = true;
+  S.loadError = "";
+  if (S.data?.group.id !== S.selected) S.data = null;
+  if (S.person?.account.id !== S.personId) S.person = null;
   shell();
 }
 async function selectGroup(id) {
@@ -680,6 +732,7 @@ async function selectGroup(id) {
   S.search = "";
   S.category = "";
   S.tab = "expenses";
+  if (!S.demo) beginNavigation();
   await refresh(false);
 }
 function newGroup() {
@@ -986,9 +1039,12 @@ async function joinPending() {
   );
 }
 
+const activeActions = new WeakSet();
 document.addEventListener("click", async (event) => {
   const el = event.target.closest("[data-action]");
-  if (!el || el.disabled) return;
+  if (!el || el.disabled || activeActions.has(el)) return;
+  activeActions.add(el);
+  el.setAttribute("aria-busy", "true");
   const a = el.dataset.action,
     id = el.dataset.id;
   try {
@@ -1050,6 +1106,9 @@ document.addEventListener("click", async (event) => {
     }
     if (a === "view") {
       if (modal.contains(el)) modal.close();
+      S.seq++;
+      S.loading = false;
+      S.loadError = "";
       S.view = el.dataset.value;
       const needsGroup = [
         "activity",
@@ -1058,7 +1117,10 @@ document.addEventListener("click", async (event) => {
         "settings",
         "group",
       ].includes(S.view);
-      if (needsGroup && S.selected && !S.data) await refresh(false);
+      if (needsGroup && S.selected && S.data?.group.id !== S.selected) {
+        beginNavigation();
+        await refresh(false);
+      }
       else shell();
       window.scrollTo(0, 0);
       return;
@@ -1075,15 +1137,8 @@ document.addEventListener("click", async (event) => {
     }
     if (a === "logout") {
       if (!S.demo) await api("/auth/logout", "POST", {});
-      if (modal.open) modal.close();
       S.demo = false;
-      S.user = null;
-      S.data = null;
-      S.groups = [];
-      S.selected = null;
-      S.auth = "login";
-      S.seq++;
-      renderAuth();
+      endSession();
       return;
     }
     if (a === "new-group") {
@@ -1373,16 +1428,21 @@ document.addEventListener("click", async (event) => {
       el.disabled = true;
       try {
         await refresh();
+        if (!S.user) return;
         await joinPending();
       } catch (e) {
         el.disabled = false;
-        toast(e.message);
+        if (e.status === 401) renderAuth();
+        else toast(e.message);
       }
       return;
     }
   } catch (e) {
     el.disabled = false;
     toast(e.message);
+  } finally {
+    activeActions.delete(el);
+    el.removeAttribute("aria-busy");
   }
 });
 document.addEventListener("input", (e) => {
@@ -1439,10 +1499,14 @@ document.addEventListener("submit", async (event) => {
   if (!form.id) return;
   event.preventDefault();
   const err = $(".error", form),
-    submit = $('[type="submit"]', form);
+    submit = $('[type="submit"]', form),
+    submitLabel = submit?.innerHTML;
   if (submit?.disabled) return;
   if (err) err.textContent = "";
-  if (submit) submit.disabled = true;
+  if (submit) {
+    submit.disabled = true;
+    submit.textContent = form.id === "auth-form" ? "در حال ورود…" : "در حال ذخیره…";
+  }
   try {
     if (form.id === "restore-form") {
       const input = $("#restore-file", form);
@@ -1587,10 +1651,13 @@ document.addEventListener("submit", async (event) => {
       return;
     }
   } catch (e) {
-    if (err) err.textContent = e.message;
+    if (err?.isConnected && (!modal.contains(err) || modal.open)) err.textContent = e.message;
     else toast(e.message);
   } finally {
-    if (submit) submit.disabled = false;
+    if (submit) {
+      submit.disabled = false;
+      submit.innerHTML = submitLabel;
+    }
   }
 });
 function showRecovery(key, title = "حساب شما آماده است!") {
@@ -1703,7 +1770,7 @@ function canAutoRefresh() {
 }
 function autoRefreshIfStale(minAge = 60000) {
   if (!S.user || !canAutoRefresh() || Date.now() - S.lastSync < minAge) return;
-  refresh().catch(() => toast("ارتباط برقرار نشد؛ دوباره تازه‌سازی کنید."));
+  refresh(true, { background: true }).catch(() => toast("ارتباط برقرار نشد؛ دوباره تازه‌سازی کنید."));
 }
 async function init() {
   const authHash = new URLSearchParams(location.hash.slice(1));
@@ -1740,18 +1807,14 @@ async function init() {
     if (e?.status === 401) renderAuth();
     else renderOffline(e?.message);
   }
+}
+function registerServiceWorker() {
   if ("serviceWorker" in navigator) {
-    let reloadingForUpdate = false,
-      lastUpdateCheck = 0;
+    let lastUpdateCheck = 0;
     const hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (!hadController || reloadingForUpdate || !navigator.serviceWorker.controller)
-        return;
-      reloadingForUpdate = true;
-      const active = document.activeElement;
-      if (!modal.open && !(active && active.matches?.("input,textarea,select")))
-        location.reload();
-      else toast("نسخهٔ جدید دنگشار آماده است؛ صفحه را دوباره باز کنید.");
+      if (hadController)
+        toast("نسخهٔ جدید آماده است و در بازکردن بعدی برنامه اجرا می‌شود.");
     });
     const checkForUpdate = (force = false) => {
       if (!navigator.onLine) return;
@@ -1785,6 +1848,8 @@ window.addEventListener("offline", () =>
 );
 window.addEventListener("online", () => {
   if (S.user && !S.demo && canAutoRefresh())
-    refresh().catch(() => {});
+    refresh(true, { background: true }).catch(() => {});
 });
-init();
+init().catch(error => renderOffline(error.message));
+registerServiceWorker();
+window.dongReady = true;
