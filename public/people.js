@@ -109,7 +109,8 @@ export function createPeopleUI(ctx) {
       return;
     }
     const a = d.account,
-      bs = Object.keys(d.balances).length ? d.balances : { [a.currency]: 0 };
+      bs = Object.keys(d.balances).length ? d.balances : { [a.currency]: 0 },
+      overall = S.overview?.find((p) => p.accounts.some((x) => x.id === a.id));
     target.innerHTML = `<div class="intro between"><div><button class="small muted" data-action="view" data-value="people">→ بازگشت به دوستان</button><div class="flex">${avatar(a.name)}<h1>حساب با ${esc(a.name)}</h1></div><p>${a.shared ? "این دفتر برای هر دو نفر مشترک است؛ هرکس ماندهٔ خودش را می‌بیند." : "دوست شما نیازی به حساب دنگشار ندارد؛ این دفتر فقط برای شماست."}</p></div><div class="flex">${a.is_owner ? `<button class="btn secondary" data-action="person-settings">${icon("settings")} ویرایش دوست</button><button class="btn danger" data-action="person-delete">${icon("trash")} ${a.shared ? "حذف حساب" : "حذف دوست"}</button>` : ""}<button class="btn primary" data-action="person-entry" ${a.archived ? "disabled" : ""}>${icon("plus")} ثبت تراکنش</button></div></div>${a.archived ? '<div class="notice">این حساب بایگانی شده است. سازنده می‌تواند آن را دوباره فعال کند.</div>' : ""}${overallBanner(S.overview?.find((p) => p.accounts.some((x) => x.id === a.id)))}<div class="personal-balance-grid">${Object.entries(
       bs,
     )
@@ -119,20 +120,17 @@ export function createPeopleUI(ctx) {
       )
       .join(
         "",
-      )}</div><div class="quick-actions"><button class="btn secondary" data-action="person-lend" ${a.archived ? "disabled" : ""}>${icon("arrow")} ثبت طلب من</button><button class="btn secondary" data-action="person-borrow" ${a.archived ? "disabled" : ""}>${icon("down")} ثبت بدهی من</button><button class="btn secondary" data-action="person-expense" ${a.archived ? "disabled" : ""}>${icon("wallet")} هزینهٔ مشترک</button>${a.is_owner && !a.shared && !a.archived ? '<button class="btn soft" data-action="person-share">اتصال اختیاری به حساب دوست</button>' : ""}<button class="btn secondary" data-action="statement-person">لینک مشاهده بدون عضویت</button><button class="btn secondary" data-action="person-export">${icon("file")} خروجی CSV</button></div><div class="content-grid"><section class="card"><div class="card-head"><h2>دفتر حساب ${esc(a.name)}</h2><span class="small muted">${num(d.entries.length)} تراکنش</span></div><div class="filter"><div class="search">${icon("search")}<input id="person-search" aria-label="جست‌وجوی تراکنش فردی" value="${esc(S.personSearch || "")}" placeholder="جست‌وجوی عنوان و یادداشت…"></div></div><div id="person-entries"></div></section><aside class="stack"><section class="card"><div class="card-head"><h2>دربارهٔ این حساب</h2></div><div class="card-body"><p class="small">${a.shared ? `متصل به حساب ${esc(a.peer_name)}؛ تراکنش‌های ثبت‌شده برای هر دو طرف قابل مشاهده‌اند.` : "ثبت دستی؛ هیچ دعوت یا پیامی برای این شخص ارسال نشده است."}</p>${a.personal_note ? `<p class="small wrap personal-note">${esc(a.personal_note)}</p><span class="help">یادداشت خصوصی شما</span>` : ""}</div></section><section class="card"><div class="card-head"><h2>آخرین تغییرات</h2></div>${d.activity
+      )}</div><div class="quick-actions"><button class="btn secondary" data-action="person-lend" ${a.archived ? "disabled" : ""}>${icon("arrow")} ثبت طلب من</button><button class="btn secondary" data-action="person-borrow" ${a.archived ? "disabled" : ""}>${icon("down")} ثبت بدهی من</button><button class="btn secondary" data-action="person-expense" ${a.archived ? "disabled" : ""}>${icon("wallet")} هزینهٔ مشترک</button>${a.is_owner && !a.shared && !a.archived ? '<button class="btn soft" data-action="person-share">اتصال اختیاری به حساب دوست</button>' : ""}${overall ? `<button class="btn secondary" data-action="statement-overview" data-person="${esc(overall.id)}">لینک حساب کلی با ${esc(overall.name)}</button>` : ""}<button class="btn secondary" data-action="person-export">${icon("file")} خروجی CSV</button></div><div class="content-grid"><section class="card"><div class="card-head"><h2>دفتر حساب ${esc(a.name)}</h2><span class="small muted">${num(d.entries.length)} تراکنش</span></div><div class="filter"><div class="search">${icon("search")}<input id="person-search" aria-label="جست‌وجوی تراکنش فردی" value="${esc(S.personSearch || "")}" placeholder="جست‌وجوی عنوان و یادداشت…"></div></div><div id="person-entries"></div></section><aside class="stack"><section class="card"><div class="card-head"><h2>دربارهٔ این حساب</h2></div><div class="card-body"><p class="small">${a.shared ? `متصل به حساب ${esc(a.peer_name)}؛ تراکنش‌های ثبت‌شده برای هر دو طرف قابل مشاهده‌اند.` : "ثبت دستی؛ هیچ دعوت یا پیامی برای این شخص ارسال نشده است."}</p>${a.personal_note ? `<p class="small wrap personal-note">${esc(a.personal_note)}</p><span class="help">یادداشت خصوصی شما</span>` : ""}</div></section><section class="card"><div class="card-head"><h2>آخرین تغییرات</h2></div>${d.activity
       .slice(0, 12)
       .map(
         (e) =>
           `<div class="activity-row"><div><p><strong>${esc(e.name)}</strong> ${esc(e.message)}</p><small>${day(e.created_at)}</small></div></div>`,
       )
       .join("")}</section></aside></div>`;
-    const person = S.overview?.find((p) =>
-      p.accounts.some((x) => x.id === a.id),
-    );
-    if (person && !S.demo)
+    if (overall && !S.demo)
       target
         .querySelector(".quick-actions")
-        .insertAdjacentHTML("afterend", itemSection(person.id));
+        .insertAdjacentHTML("afterend", itemSection(overall.id));
     renderEntries();
   }
   function renderEntries() {

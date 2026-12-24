@@ -1,4 +1,5 @@
 import { balances, directPairs } from "../public/ledger.js";
+import { overview } from "./overview.js";
 
 function viewerGroupSummary(expenses, settlements, names, viewerId) {
   const net = {},
@@ -32,6 +33,51 @@ function pairBalance(expenses, settlements, host, viewer) {
     out[c] = matrix?.[viewer]?.[host] || 0;
   return out;
 }
+async function personalSection(ctx, a, hostId, { title, archived = false, includeNotes = true } = {}) {
+  const hostIsOwner = a.owner === hostId,
+    entries = await ctx.all(
+      ctx.env,
+      "SELECT * FROM personal_entries WHERE account_id=? AND deleted=0 ORDER BY date DESC,created_at DESC,id",
+      a.id,
+    ),
+    net = {};
+  const rows = entries.map((e) => {
+    const delta = hostIsOwner ? -e.owner_delta : e.owner_delta;
+    net[e.currency] = (net[e.currency] || 0) + delta;
+    return {
+      title: e.title,
+      date: e.date,
+      currency: e.currency,
+      total: e.amount,
+      kind: e.kind,
+      viewer_share:
+        e.kind === "expense"
+          ? hostIsOwner
+            ? e.amount - e.owner_share
+            : e.owner_share
+          : null,
+      host_share:
+        e.kind === "expense"
+          ? hostIsOwner
+            ? e.owner_share
+            : e.amount - e.owner_share
+          : null,
+      viewer_paid:
+        e.payer === (hostIsOwner ? "peer" : "owner") ? e.amount : 0,
+      host_paid:
+        e.payer === (hostIsOwner ? "owner" : "peer") ? e.amount : 0,
+      viewer_delta: delta,
+      ...(includeNotes ? { note: e.note } : {}),
+    };
+  });
+  return {
+    title: title || "حساب فردی",
+    kind: "person",
+    balances: net,
+    rows,
+    ...(title ? { archived: !!archived } : {}),
+  };
+}
 export async function reportData(ctx, link) {
   const { env, one, all, fail } = ctx,
     host = await one(env, "SELECT name FROM users WHERE id=?", link.owner);
@@ -51,41 +97,7 @@ export async function reportData(ctx, link) {
     const hostIsOwner = a.owner === link.owner,
       peer = hostIsOwner ? a.peer_user_id : a.owner;
     viewerName = hostIsOwner ? a.name : a.owner_name;
-    const entries = await all(
-        env,
-        "SELECT * FROM personal_entries WHERE account_id=? AND deleted=0 ORDER BY date DESC,created_at DESC,id",
-        a.id,
-      ),
-      net = {};
-    const rows = entries.map((e) => {
-      const delta = hostIsOwner ? -e.owner_delta : e.owner_delta;
-      net[e.currency] = (net[e.currency] || 0) + delta;
-      return {
-        title: e.title,
-        date: e.date,
-        currency: e.currency,
-        total: e.amount,
-        kind: e.kind,
-        viewer_share:
-          e.kind === "expense"
-            ? hostIsOwner
-              ? e.amount - e.owner_share
-              : e.owner_share
-            : null,
-        host_share:
-          e.kind === "expense"
-            ? hostIsOwner
-              ? e.owner_share
-              : e.amount - e.owner_share
-            : null,
-        viewer_paid:
-          e.payer === (hostIsOwner ? "peer" : "owner") ? e.amount : 0,
-        host_paid: e.payer === (hostIsOwner ? "owner" : "peer") ? e.amount : 0,
-        viewer_delta: delta,
-        note: e.note,
-      };
-    });
-    sections.push({ title: "حساب فردی", kind: "person", balances: net, rows });
+    sections.push(await personalSection(ctx, a, link.owner));
     groups = await all(
       env,
       `SELECT g.id,g.name,h.id AS host_id,p.id AS viewer_id FROM groups g JOIN members m ON m.group_id=g.id AND m.user_id=? JOIN group_participants h ON h.group_id=g.id AND h.user_id=? JOIN group_participants p ON p.group_id=g.id WHERE (p.contact_id=? AND p.added_by=?) OR (p.user_id IS NOT NULL AND p.user_id=?) ORDER BY g.created_at,g.id`,
@@ -95,6 +107,55 @@ export async function reportData(ctx, link) {
       link.owner,
       peer,
     );
+  } else if (link.scope === "overview") {
+    const person = (await overview({ env, user: { id: link.owner }, all })).people.find(
+      (p) => p.id === link.person_key,
+    );
+    if (!person) fail("گزارش در دسترس نیست", 404);
+    viewerName = person.id.startsWith("user:")
+      ? (await one(env, "SELECT name FROM users WHERE id=?", person.id.slice(5)))?.name ||
+        person.name
+      : person.name;
+    if (person.accounts.length > 80) fail("تعداد دفترهای این گزارش زیاد است", 400);
+    if (person.accounts.length) {
+      const accounts = await all(
+          env,
+          "SELECT a.*,u.name AS owner_name FROM personal_accounts a JOIN users u ON u.id=a.owner WHERE a.id IN (SELECT value FROM json_each(?)) AND (a.owner=? OR a.peer_user_id=?)",
+          JSON.stringify(person.accounts.map((a) => a.id)),
+          link.owner,
+          link.owner,
+        ),
+        byId = new Map(accounts.map((a) => [a.id, a]));
+      for (const item of person.accounts) {
+        const account = byId.get(item.id);
+        if (!account) fail("گزارش در دسترس نیست", 404);
+        sections.push(
+          await personalSection(ctx, account, link.owner, {
+            title: item.name,
+            archived: item.archived,
+            includeNotes: false,
+          }),
+        );
+      }
+    }
+    if (person.groups.length) {
+      const selves = await all(
+          env,
+          "SELECT group_id,id FROM group_participants WHERE user_id=? AND group_id IN (SELECT value FROM json_each(?))",
+          link.owner,
+          JSON.stringify(person.groups.map((g) => g.id)),
+        ),
+        selfByGroup = new Map(selves.map((s) => [s.group_id, s.id]));
+      groups = person.groups.map((g) => ({
+        id: g.id,
+        name: g.name,
+        host_id: selfByGroup.get(g.id),
+        viewer_id: g.participant_id,
+        archived: g.archived,
+      }));
+      if (groups.some((g) => !g.host_id || g.host_id === g.viewer_id))
+        fail("گزارش در دسترس نیست", 404);
+    }
   } else {
     groups = await all(
       env,
@@ -188,6 +249,7 @@ export async function reportData(ctx, link) {
         balances: pairBalance(es, ps, g.host_id, g.viewer_id),
         rows,
         basis: "direct-ledger",
+        ...(link.scope === "overview" ? { archived: !!g.archived } : {}),
       };
       if (link.scope === "group") {
         const names = new Map(
@@ -270,7 +332,15 @@ export async function statementRoute(ctx) {
   if (path !== "/statements" || !["GET", "POST"].includes(method))
     fail("مسیر نامعتبر است", 404);
   const scope = method === "GET" ? Object.fromEntries(url.searchParams) : b;
-  if (!["person", "group"].includes(scope.scope)) fail("نوع گزارش نامعتبر است");
+  if (!["person", "group", "overview"].includes(scope.scope))
+    fail("نوع گزارش نامعتبر است");
+  if (
+    scope.scope === "overview" &&
+    (typeof scope.person_key !== "string" ||
+      scope.person_key.length > 200 ||
+      !/^(user|contact):.+$/.test(scope.person_key))
+  )
+    fail("شناسهٔ دوست نامعتبر است");
   const query = {
     scope: scope.scope,
     owner: user.id,
@@ -278,6 +348,7 @@ export async function statementRoute(ctx) {
     group_id: scope.scope === "group" ? String(scope.group_id) : null,
     participant_id:
       scope.scope === "group" ? String(scope.participant_id) : null,
+    person_key: scope.scope === "overview" ? scope.person_key : null,
   };
   // Validate the precise scope before minting or listing any bearer capability.
   await reportData(ctx, query);
@@ -287,9 +358,10 @@ export async function statementRoute(ctx) {
     query.account_id || "",
     query.group_id || "",
     query.participant_id || "",
+    query.person_key || "",
   ];
   const where =
-    "owner=? AND scope=? AND COALESCE(account_id,'')=? AND COALESCE(group_id,'')=? AND COALESCE(participant_id,'')=?";
+    "owner=? AND scope=? AND COALESCE(account_id,'')=? AND COALESCE(group_id,'')=? AND COALESCE(participant_id,'')=? AND COALESCE(person_key,'')=?";
   if (method === "GET")
     return json({
       links: await all(
@@ -308,7 +380,7 @@ export async function statementRoute(ctx) {
     stmt(env, `UPDATE statement_links SET revoked=1 WHERE ${where}`, ...args),
     stmt(
       env,
-      "INSERT INTO statement_links(id,token_hash,owner,scope,account_id,group_id,participant_id,expires) VALUES(?,?,?,?,?,?,?,?)",
+      "INSERT INTO statement_links(id,token_hash,owner,scope,account_id,group_id,participant_id,person_key,expires) VALUES(?,?,?,?,?,?,?,?,?)",
       id,
       await digest(raw),
       user.id,
@@ -316,6 +388,7 @@ export async function statementRoute(ctx) {
       query.account_id,
       query.group_id,
       query.participant_id,
+      query.person_key,
       expires,
     ),
   ]);

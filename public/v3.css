@@ -197,6 +197,23 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+.statement-rows {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.statement-rows summary {
+  cursor: pointer;
+  padding: 16px 0;
+  font-weight: 700;
+  color: var(--green);
+}
+.statement-rows summary:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.statement-rows .statement-row {
+  padding-inline: 0;
+}
 .statement-details {
   display: grid;
   grid-template-columns: 1fr 1fr;

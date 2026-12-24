@@ -33,6 +33,7 @@ export async function renderPublicStatement(token) {
     const d = await r.json();
     if (!r.ok) throw Error(d.error || "گزارش در دسترس نیست");
     const isGroupLink = d.scope === "group",
+      isOverviewLink = d.scope === "overview",
       groupTitle =
         d.sections.find((s) => s.kind === "group")?.title || "گروه",
       transferItems = (transfers = {}) =>
@@ -60,7 +61,7 @@ export async function renderPublicStatement(token) {
     for (const s of d.sections)
       for (const [c, items] of Object.entries(s.transfers || {}))
         (allTransfers[c] ||= []).push(...items);
-    const sums = (bs, groupMode = false) =>
+    const sums = (bs, groupMode = false, summary = false) =>
       Object.entries(bs)
         .map(
           ([c, n]) =>
@@ -70,12 +71,14 @@ export async function renderPublicStatement(token) {
                   ? "در مجموع از اعضای گروه طلبکارید"
                   : n < 0
                     ? "در مجموع به اعضای گروه بدهکارید"
-                    : "حساب شما در این گروه تسویه است"
+                    : "ماندهٔ خالص شما در این گروه صفر است"
                 : n > 0
                   ? `از ${esc(d.host_name)} طلبکارید`
                   : n < 0
                     ? `به ${esc(d.host_name)} بدهکارید`
-                    : "این حساب تسویه است"
+                    : summary && isOverviewLink
+                      ? "ماندهٔ خالص صفر است؛ دفترها را جدا بررسی کنید"
+                      : "این دفتر تسویه است"
             }</span></div>`,
         )
         .join("") || '<p class="muted small">هنوز تراکنشی ثبت نشده است.</p>';
@@ -83,23 +86,23 @@ export async function renderPublicStatement(token) {
       `<div class="intro"><span class="pill">فقط مشاهده · بدون نیاز به عضویت</span><h1>${
         isGroupLink
           ? `${esc(d.viewer_name)}، صورتحساب شما در گروه ${esc(groupTitle)}`
-          : `${esc(d.viewer_name)}، حساب شما با ${esc(d.host_name)}`
+          : `${esc(d.viewer_name)}، ${isOverviewLink ? "کل حساب شما" : "حساب شما"} با ${esc(d.host_name)}`
       }</h1><p class="muted">آخرین وضعیت ثبت‌شده · ${displayDay(d.generated_at)}</p></div><section class="card statement-summary"><h2>${
         isGroupLink
           ? `خلاصهٔ حساب شما در گروه ${esc(groupTitle)}`
-          : `خلاصهٔ حساب با ${esc(d.host_name)}`
-      }</h2>${sums(d.balances, isGroupLink)}${
+          : `${isOverviewLink ? "جمع حساب شخصی و همهٔ گروه‌ها" : "خلاصهٔ حساب"} با ${esc(d.host_name)}`
+      }</h2>${isOverviewLink ? `<p class="notice">این گزارش فقط حساب شما با ${esc(d.host_name)} را نشان می‌دهد. هر ارز جدا حساب شده است؛ ماندهٔ گروه‌ها حساب مستقیم بین شما دو نفر است، نه بدهی‌های دیگر اعضا. ماندهٔ خالص صفر ممکن است از طلب و بدهی در دفترهای مختلف تشکیل شده باشد.</p>` : ""}${sums(d.balances, isGroupLink, true)}${
         isGroupLink ? transferList(allTransfers) : ""
       }</section>${d.sections
         .map(
           (s) =>
             `<section class="card statement-section"><div class="card-head"><h2>${s.kind === "group" ? "گروه: " : ""}${esc(s.title)}</h2><span class="pill">${
-              s.kind === "group"
-                ? isGroupLink
-                  ? "صورتحساب عضو در گروه"
-                  : "حساب دونفره در گروه"
-                : "حساب شخصی"
-            }</span></div><div class="card-body">${sums(s.balances, isGroupLink && s.kind === "group")}${
+               s.kind === "group"
+                 ? isGroupLink
+                   ? "صورتحساب عضو در گروه"
+                   : "حساب مستقیم در گروه"
+                 : "دفتر شخصی"
+            }${isOverviewLink && s.archived ? " · بایگانی‌شده" : ""}</span></div><div class="card-body">${sums(s.balances, isGroupLink && s.kind === "group")}${
               s.kind === "group"
                 ? `<p class="notice">${
                     isGroupLink
@@ -107,7 +110,7 @@ export async function renderPublicStatement(token) {
                       : "ماندهٔ این بخش، حساب مستقیم شما و فرستنده پس از هزینه‌های مشترک و تسویه‌های بین شماست. ردیف‌ها فقط هزینه‌های مشترک این دو نفر و پرداخت‌های بین آن‌ها را نشان می‌دهند؛ در هزینه‌های چندنفره جمع ردیف‌ها ممکن است با ماندهٔ مستقیم برابر نباشد. حساب سایر اعضا نمایش داده نمی‌شود."
                   }</p>`
                 : ""
-            }${s.rows.map((e) => `<article class="statement-row"><div class="between"><h3>${esc(e.title)}</h3><strong>${amount(e.total, e.currency)}</strong></div><p class="small muted">${displayDay(e.date)} · ${e.kind === "expense" ? "هزینهٔ مشترک" : "پرداخت / تسویه"}</p><div class="statement-details"><div>پرداخت شما: ${amount(e.viewer_paid, e.currency)}</div><div>پرداخت ${esc(d.host_name)}: ${amount(e.host_paid, e.currency)}</div>${e.kind === "expense" ? `<div>سهم شما: ${amount(e.viewer_share, e.currency)}</div><div>سهم ${esc(d.host_name)}: ${amount(e.host_share, e.currency)}</div>` : ""}</div>${e.note ? `<p class="wrap small">${esc(e.note)}</p>` : ""}</article>`).join("") || '<p class="empty small">تراکنش مشترکی در این بخش ثبت نشده است.</p>'}</div></section>`,
+            }${isOverviewLink && s.rows.length ? `<details class="statement-rows"><summary>ریز تراکنش‌های این دفتر (${new Intl.NumberFormat("fa-IR").format(s.rows.length)})</summary>` : ""}${s.rows.map((e) => `<article class="statement-row"><div class="between"><h3>${esc(e.title)}</h3><strong>${amount(e.total, e.currency)}</strong></div><p class="small muted">${displayDay(e.date)} · ${e.kind === "expense" ? "هزینهٔ مشترک" : "پرداخت / تسویه"}</p><div class="statement-details"><div>پرداخت شما: ${amount(e.viewer_paid, e.currency)}</div><div>پرداخت ${esc(d.host_name)}: ${amount(e.host_paid, e.currency)}</div>${e.kind === "expense" ? `<div>سهم شما: ${amount(e.viewer_share, e.currency)}</div><div>سهم ${esc(d.host_name)}: ${amount(e.host_share, e.currency)}</div>` : ""}</div>${e.note ? `<p class="wrap small">${esc(e.note)}</p>` : ""}</article>`).join("") || '<p class="empty small">تراکنش مشترکی در این بخش ثبت نشده است.</p>'}${isOverviewLink && s.rows.length ? "</details>" : ""}</div></section>`,
         )
         .join("")}<p class="help">اعتبار لینک تا ${displayDay(new Date(d.expires).toISOString())} است. اطلاعات با تازه‌سازی صفحه به‌روز می‌شود.</p>`,
     );
@@ -127,26 +130,32 @@ export function createStatementUI(ctx) {
       r = await api("/statements?" + q);
     showModal(
       "لینک مشاهدهٔ صورتحساب",
-      `<p>دوستتان با این لینک بدون ورود یا عضویت، فقط حساب مرتبط با شما را می‌بیند و نمی‌تواند چیزی تغییر دهد.</p><div class="notice">${value.scope === "person" ? "حساب شخصی و حساب مستقیم این دوست در گروه‌های مشترک (پس از هزینه‌های مشترک و تسویه‌های بین شما دو نفر) در گزارش می‌آید." : "صورتحساب عضو انتخاب‌شده در گروه، همراه با نام کسانی که حساب مستقیم با آن‌ها دارد، نمایش داده می‌شود؛ ریز ردیف‌ها فقط هزینه‌های مشترک او با فرستندهٔ لینک است. یادداشت خصوصی مخاطب، رسیدها، نظرها و حساب سایر اعضا نمایش داده نمی‌شود."} دارندهٔ لینک می‌تواند آن را باز کند؛ فقط برای همان شخص بفرستید.</div>${r.links.map((l) => `<div class="between"><span class="small">لینک فعال تا ${day(new Date(l.expires).toISOString())}</span><button class="btn danger" data-action="statement-revoke" data-id="${l.id}">باطل کردن لینک</button></div>`).join("")}<div class="field"><label for="statement-days">اعتبار لینک</label><select id="statement-days"><option value="7">۷ روز</option><option value="30" selected>۳۰ روز</option><option value="90">۹۰ روز</option></select></div><p class="help">ساخت لینک جدید، لینک قبلی همین گزارش را باطل می‌کند.</p><div class="form-actions"><button class="btn secondary" data-action="close">بستن</button><button class="btn primary" data-action="statement-create">ساخت لینک فقط‌خواندنی</button></div>`,
+      `<p>دوستتان با این لینک بدون ورود یا عضویت، فقط حساب مرتبط با شما را می‌بیند و نمی‌تواند چیزی تغییر دهد.</p><div class="notice">${value.scope === "overview" ? "جمع حساب شما با این دوست در همهٔ دفترهای شخصی و گروه‌های مشترک، با تفکیک هر دفتر و هر ارز، نمایش داده می‌شود. در گروه‌ها فقط حساب مستقیم شما دو نفر محاسبه می‌شود؛ یادداشت‌های خصوصی، رسیدها، نظرها و حساب اشخاص دیگر دیده نمی‌شود." : value.scope === "person" ? "حساب شخصی و حساب مستقیم این دوست در گروه‌های مشترک (پس از هزینه‌های مشترک و تسویه‌های بین شما دو نفر) در گزارش می‌آید." : "صورتحساب عضو انتخاب‌شده در گروه، همراه با نام کسانی که حساب مستقیم با آن‌ها دارد، نمایش داده می‌شود؛ ریز ردیف‌ها فقط هزینه‌های مشترک او با فرستندهٔ لینک است. یادداشت خصوصی مخاطب، رسیدها، نظرها و حساب سایر اعضا نمایش داده نمی‌شود."} دارندهٔ لینک می‌تواند آن را باز کند؛ فقط برای همان شخص بفرستید.</div>${r.links.map((l) => `<div class="between"><span class="small">لینک فعال تا ${day(new Date(l.expires).toISOString())}</span><button class="btn danger" data-action="statement-revoke" data-id="${l.id}">باطل کردن لینک</button></div>`).join("")}<div class="field"><label for="statement-days">اعتبار لینک</label><select id="statement-days"><option value="7">۷ روز</option><option value="30" selected>۳۰ روز</option><option value="90">۹۰ روز</option></select></div><p class="help">ساخت لینک جدید، لینک قبلی همین گزارش را باطل می‌کند.</p><div class="form-actions"><button class="btn secondary" data-action="close">بستن</button><button class="btn primary" data-action="statement-create">ساخت لینک فقط‌خواندنی</button></div>`,
     );
   }
   async function click(el) {
     const a = el.dataset.action;
     if (!a.startsWith("statement-") && a !== "group-add-friend") return false;
-    if (a === "statement-person") {
+    if (a === "statement-overview") {
+      await manage({ scope: "overview", person_key: el.dataset.person });
+    } else if (a === "statement-person") {
       await manage({ scope: "person", account_id: S.personId });
     } else if (a === "statement-group") {
       if (!guard()) return true;
       const self = S.data.group.my_member_id || S.user.id;
       showModal(
         "صورتحساب کدام عضو؟",
-        `<p class="muted small">عضو موردنظر را انتخاب کنید؛ در لینک او فقط حساب خودش و نام کسانی که حساب مستقیم با آن‌ها دارد دیده می‌شود.</p>${
+        `<p class="muted small">برای هر عضو می‌توانید لینک «کل حساب با شما» در همهٔ دفترها، یا لینک «فقط این گروه» بسازید.</p>${
           S.data.members
             .filter((m) => m.id !== self)
-            .map(
-              (m) =>
-                `<button class="expense-row" data-action="statement-group-member" data-id="${m.id}"><strong>${esc(m.name)}</strong><span class="small muted">ساخت یا مدیریت لینک ←</span></button>`,
-            )
+            .map((m) => {
+              const overall = S.overview?.find((p) =>
+                p.groups.some(
+                  (g) => g.id === S.selected && g.participant_id === m.id,
+                ),
+              );
+              return `${overall ? `<button class="expense-row" data-action="statement-overview" data-person="${esc(overall.id)}"><strong>کل حساب با ${esc(m.name)}</strong><span class="small muted">شخصی + همهٔ گروه‌ها ←</span></button>` : ""}<button class="expense-row" data-action="statement-group-member" data-id="${m.id}"><strong>${esc(m.name)} · فقط این گروه</strong><span class="small muted">ساخت یا مدیریت لینک ←</span></button>`;
+            })
             .join("") ||
           '<p class="empty">ابتدا یک دوست به گروه اضافه کنید.</p>'
         }`,
@@ -159,14 +168,19 @@ export function createStatementUI(ctx) {
       });
     else if (a === "statement-create") {
       el.disabled = true;
-      const r = await api("/statements", "POST", {
-        ...scope,
-        days: Number(document.getElementById("statement-days").value),
-      });
-      showModal(
-        "لینک صورتحساب آماده است",
-        `<p class="small muted">فقط‌خواندنی، بدون ثبت‌نام · اعتبار تا ${day(new Date(r.expires).toISOString())}</p><label for="statement-link">لینک مشاهدهٔ صورتحساب</label><input id="statement-link" dir="ltr" readonly value="${esc(location.origin + "/#statement=" + r.token)}"><div class="form-actions"><button class="btn danger" data-action="statement-revoke" data-id="${r.id}">باطل کردن لینک</button><button class="btn primary" data-action="statement-copy">کپی لینک</button></div>`,
-      );
+      try {
+        const r = await api("/statements", "POST", {
+          ...scope,
+          days: Number(document.getElementById("statement-days").value),
+        });
+        showModal(
+          "لینک صورتحساب آماده است",
+          `<p class="small muted">فقط‌خواندنی، بدون ثبت‌نام · اعتبار تا ${day(new Date(r.expires).toISOString())}</p><label for="statement-link">لینک مشاهدهٔ صورتحساب</label><input id="statement-link" dir="ltr" readonly value="${esc(location.origin + "/#statement=" + r.token)}"><div class="form-actions"><button class="btn danger" data-action="statement-revoke" data-id="${r.id}">باطل کردن لینک</button><button class="btn primary" data-action="statement-copy">کپی لینک</button></div>`,
+        );
+      } catch (error) {
+        el.disabled = false;
+        throw error;
+      }
     } else if (a === "statement-copy") {
       const input = document.getElementById("statement-link");
       try {
@@ -178,9 +192,14 @@ export function createStatementUI(ctx) {
       }
     } else if (a === "statement-revoke") {
       el.disabled = true;
-      await api("/statements/" + el.dataset.id, "DELETE");
-      modal.close();
-      toast("لینک باطل شد");
+      try {
+        await api("/statements/" + el.dataset.id, "DELETE");
+        modal.close();
+        toast("لینک باطل شد");
+      } catch (error) {
+        el.disabled = false;
+        throw error;
+      }
     } else if (a === "group-add-friend") {
       if (!guard()) return true;
       const candidates = S.people.filter(
