@@ -1,4 +1,4 @@
-import { balances } from "../public/ledger.js";
+import { directPairs } from "../public/ledger.js";
 export async function removeMember({
   env,
   g,
@@ -31,7 +31,7 @@ export async function removeMember({
     allocations: JSON.parse(e.allocations),
     payers: JSON.parse(e.payers),
   }));
-  const bs = balances(
+  const pairs = directPairs(
     es,
     await all(
       env,
@@ -39,9 +39,16 @@ export async function removeMember({
       g,
     ),
   );
-  if (Object.values(bs).some((b) => b[id]))
+  // A member can have a zero net balance while still owing one person and
+  // being owed by another. Any open direct pair must be settled before removal,
+  // because removed members cannot be selected in new settlements.
+  if (
+    Object.values(pairs).some((matrix) =>
+      Object.values(matrix?.[id] || {}).some(Boolean),
+    )
+  )
     fail(
-      "این عضو ماندهٔ باز دارد؛ ابتدا هزینهٔ اشتباه را اصلاح یا حساب او را تسویه کنید",
+      "این عضو ماندهٔ باز در حساب مستقیم دارد؛ ابتدا هزینهٔ اشتباه را اصلاح یا حساب او را تسویه کنید",
       409,
     );
   const recurring = await all(

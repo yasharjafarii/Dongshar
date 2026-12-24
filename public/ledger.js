@@ -116,6 +116,43 @@ export function simplify(balance) {
   }
   return out;
 }
+// Pairwise ledger for direct debts between people. result[c][a][b] > 0 means
+// b owes a that amount; result[c][b][a] is its exact opposite. Each expense is
+// matched on its own before being added to the running pairwise ledger, so a
+// third party's debt is never reassigned to someone else. Settling a direct
+// pair only changes that pair, while sum(result[c][a]) always equals
+// balances(expenses, settlements)[c][a].
+export function directPairs(expenses, settlements = []) {
+  const result = {};
+  const edge = (c, creditor, debtor, n) => {
+    if (!n) return;
+    const matrix = (result[c] ??= {}),
+      creditorRow = (matrix[creditor] ??= {}),
+      debtorRow = (matrix[debtor] ??= {});
+    creditorRow[debtor] = (creditorRow[debtor] || 0) + n;
+    debtorRow[creditor] = (debtorRow[creditor] || 0) - n;
+  };
+  for (const e of expenses.filter((x) => !x.deleted)) {
+    result[e.currency] ??= {};
+    const net = {};
+    for (const p of e.payers) net[p.id] = (net[p.id] || 0) + p.value;
+    for (const p of e.allocations) net[p.id] = (net[p.id] || 0) - p.value;
+    for (const t of simplify(net)) edge(e.currency, t.receiver, t.sender, t.amount);
+  }
+  for (const p of settlements.filter((x) => !x.deleted)) {
+    result[p.currency] ??= {};
+    // A payment from sender to receiver reduces what sender owes receiver, so
+    // relative to this pair the sender has paid and is now the creditor side.
+    edge(p.currency, p.sender, p.receiver, p.amount);
+  }
+  for (const matrix of Object.values(result))
+    for (const [id, row] of Object.entries(matrix)) {
+      for (const [other, n] of Object.entries(row))
+        if (!n) delete row[other];
+      if (!Object.keys(row).length) delete matrix[id];
+    }
+  return result;
+}
 export function nextDate(date, cadence, calendar = "gregory") {
   if (cadence === "monthly" && calendar === "persian")
     return nextJalaliMonth(date);

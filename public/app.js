@@ -16,6 +16,7 @@ import {
   split,
   balances,
   simplify,
+  directPairs,
 } from "./ledger.js";
 const $ = (s, root = document) => root.querySelector(s),
   $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -235,19 +236,24 @@ async function requestAPI(path, method = "GET", body, contextPath = null) {
 function memberName(id) {
   return S.data?.members.find((m) => m.id === id)?.name || "عضو گروه";
 }
-function settlementRelations(balance, c) {
+function settlementRelations(pairs, c) {
   const relations = {};
-  for (const p of simplify(balance || {})) {
-    const amount = `${num(p.amount / 10 ** currencies[c].digits)} ${currencies[c].label}`;
-    (relations[p.sender] ||= []).push(
-      `بدهکار به ${esc(memberName(p.receiver))}: ${amount}`,
-    );
-    (relations[p.receiver] ||= []).push(
-      `طلبکار از ${esc(memberName(p.sender))}: ${amount}`,
-    );
+  for (const [id, row] of Object.entries(pairs || {})) {
+    const parts = Object.entries(row)
+      .filter(([, n]) => n)
+      .sort(
+        (a, b) =>
+          Math.abs(b[1]) - Math.abs(a[1]) ||
+          memberName(a[0]).localeCompare(memberName(b[0]), "fa"),
+      )
+      .map(([other, n]) => {
+        const amount = `${num(Math.abs(n) / 10 ** currencies[c].digits)} ${currencies[c].label}`;
+        return n > 0
+          ? `طلبکار از ${esc(memberName(other))}: ${amount}`
+          : `بدهکار به ${esc(memberName(other))}: ${amount}`;
+      });
+    if (parts.length) relations[id] = parts.join(" · ");
   }
-  for (const id of Object.keys(relations))
-    relations[id] = relations[id].join(" · ");
   return relations;
 }
 function avatar(name) {
@@ -501,10 +507,11 @@ function renderContent() {
           s + (e.allocations.find((x) => x.id === myGroupId())?.value || 0),
         0,
       ),
-    relations = settlementRelations(b[c], c);
+    pairs = directPairs(d.expenses, d.settlements),
+    relations = settlementRelations(pairs[c], c);
   target.innerHTML =
     intro +
-    `<section class="stats"><div class="stat featured"><div class="label">${icon("wallet")} ماندهٔ حساب شما</div><div class="value">${money(Math.abs(my), c)}</div><div class="small">${my > 0 ? "از جمع طلبکارید" : my < 0 ? "به جمع بدهکارید" : "همه‌چیز صاف و ساده است"} · ${currencies[c].label}${relations[myGroupId()] ? `<span class="member-settlement">${relations[myGroupId()]}</span>` : ""}</div></div><div class="stat"><div class="label">${icon("chart")} مجموع هزینه‌های گروه</div><div class="value">${money(total, c)}</div><div class="small muted">${num(d.expenses.filter((e) => e.currency === c).length)} هزینه ثبت‌شده با این واحد</div></div><div class="stat"><div class="label">${icon("groups")} سهم شما از هزینه‌ها</div><div class="value">${money(share, c)}</div><div class="small muted">با احتساب روش تقسیم هر هزینه</div></div></section><div class="content-grid"><section class="card"><div class="card-head"><h2>دفتر حساب گروه</h2><button class="small muted flex" data-action="export">${icon("file")} خروجی CSV</button></div><div class="tabs"><button data-action="tab" data-value="expenses" class="${S.tab === "expenses" ? "active" : ""}">هزینه‌ها <span class="pill">${num(d.expenses.length)}</span></button><button data-action="tab" data-value="settlements" class="${S.tab === "settlements" ? "active" : ""}">تسویه‌ها</button><button data-action="tab" data-value="recurring" class="${S.tab === "recurring" ? "active" : ""}">تکرارشونده</button></div><div class="filter ${S.tab === "expenses" ? "" : "hidden"}"><div class="search">${icon("search")}<input id="search" aria-label="جست‌وجوی هزینه" placeholder="جست‌وجو بین هزینه‌ها…" value="${esc(S.search)}"></div><select id="category-filter" aria-label="دسته‌بندی"><option value="">همهٔ دسته‌ها</option>${Object.entries(
+    `<section class="stats"><div class="stat featured"><div class="label">${icon("wallet")} ماندهٔ خالص حساب شما</div><div class="value">${money(Math.abs(my), c)}</div><div class="small">${my > 0 ? "در مجموع از گروه طلبکارید" : my < 0 ? "در مجموع به گروه بدهکارید" : relations[myGroupId()] ? "جمع حساب شما با گروه صفر است" : "همه‌چیز صاف و ساده است"} · ${currencies[c].label}${relations[myGroupId()] ? `<span class="member-settlement">${relations[myGroupId()]}</span>` : ""}</div></div><div class="stat"><div class="label">${icon("chart")} مجموع هزینه‌های گروه</div><div class="value">${money(total, c)}</div><div class="small muted">${num(d.expenses.filter((e) => e.currency === c).length)} هزینه ثبت‌شده با این واحد</div></div><div class="stat"><div class="label">${icon("groups")} سهم شما از هزینه‌ها</div><div class="value">${money(share, c)}</div><div class="small muted">با احتساب روش تقسیم هر هزینه</div></div></section><div class="content-grid"><section class="card"><div class="card-head"><h2>دفتر حساب گروه</h2><button class="small muted flex" data-action="export">${icon("file")} خروجی CSV</button></div><div class="tabs"><button data-action="tab" data-value="expenses" class="${S.tab === "expenses" ? "active" : ""}">هزینه‌ها <span class="pill">${num(d.expenses.length)}</span></button><button data-action="tab" data-value="settlements" class="${S.tab === "settlements" ? "active" : ""}">تسویه‌ها</button><button data-action="tab" data-value="recurring" class="${S.tab === "recurring" ? "active" : ""}">تکرارشونده</button></div><div class="filter ${S.tab === "expenses" ? "" : "hidden"}"><div class="search">${icon("search")}<input id="search" aria-label="جست‌وجوی هزینه" placeholder="جست‌وجو بین هزینه‌ها…" value="${esc(S.search)}"></div><select id="category-filter" aria-label="دسته‌بندی"><option value="">همهٔ دسته‌ها</option>${Object.entries(
       cats,
     )
       .map(
@@ -513,10 +520,10 @@ function renderContent() {
       )
       .join(
         "",
-      )}</select></div><div id="ledger-list"></div><div class="card-footer">هزینه‌ها و تسویه‌ها برای همهٔ اعضای گروه قابل مشاهده‌اند.</div></section><aside class="stack aside-grid"><section class="card"><div class="card-head"><h2>حساب اعضا</h2><span class="muted small">${currencies[c].label}</span></div><div class="card-body">${d.members
+      )}</select></div><div id="ledger-list"></div><div class="card-footer">هزینه‌ها و تسویه‌ها برای همهٔ اعضای گروه قابل مشاهده‌اند.</div></section><aside class="stack aside-grid"><section class="card"><div class="card-head"><h2>حساب اعضا</h2><span class="muted small">خالص و مستقیم · ${currencies[c].label}</span></div><div class="card-body">${d.members
       .map((m) => {
         const n = b[c]?.[m.id] || 0;
-        return `<div class="member-line">${avatar(m.name)}<span class="name">${esc(m.name)} ${m.removed ? "(حذف‌شده)" : ""} ${m.id === myGroupId() ? '<span class="muted small">(شما)</span>' : ""}${relations[m.id] ? `<span class="member-settlement">${relations[m.id]}</span>` : ""}</span><span class="amount ${n < 0 ? "negative" : "positive"}">${num(Math.abs(n) / 10 ** currencies[c].digits)}<small>${n > 0 ? "طلبکار" : n < 0 ? "بدهکار" : "تسویه"}</small></span>${g.owner === S.user.id && m.user_id !== g.owner && !m.removed && !g.archived ? `<button class="iconbtn" data-action="group-remove-member" data-id="${m.id}" aria-label="حذف ${esc(m.name)} از گروه">${icon("trash")}</button>` : ""}</div>${(() => {
+        return `<div class="member-line">${avatar(m.name)}<span class="name">${esc(m.name)} ${m.removed ? "(حذف‌شده)" : ""} ${m.id === myGroupId() ? '<span class="muted small">(شما)</span>' : ""}${relations[m.id] ? `<span class="member-settlement">${relations[m.id]}</span>` : ""}</span><span class="amount ${n < 0 ? "negative" : "positive"}">${num(Math.abs(n) / 10 ** currencies[c].digits)}<small>${n > 0 ? "طلبکار" : n < 0 ? "بدهکار" : relations[m.id] ? "خالص صفر" : "تسویه"}</small></span>${g.owner === S.user.id && m.user_id !== g.owner && !m.removed && !g.archived ? `<button class="iconbtn" data-action="group-remove-member" data-id="${m.id}" aria-label="حذف ${esc(m.name)} از گروه">${icon("trash")}</button>` : ""}</div>${(() => {
           const p = S.overview?.find((p) =>
             p.groups.some((x) => x.id === g.id && x.participant_id === m.id),
           );
@@ -599,7 +606,8 @@ function renderList() {
     );
 }
 function renderReports(target, intro, b) {
-  const d = S.data;
+  const d = S.data,
+    pairs = directPairs(d.expenses, d.settlements);
   target.innerHTML =
     intro +
     `<div class="between" style="margin-bottom:20px"><p class="muted small">واحدهای پول جدا محاسبه می‌شوند؛ نرخ تبدیل خودکار نداریم.</p><div class="flex"><button class="btn secondary" data-action="import">ورود CSV</button><button class="btn secondary" data-action="backup">${icon("file")} پشتیبان JSON</button></div></div><div class="group-cards">${[
@@ -623,11 +631,11 @@ function renderReports(target, intro, b) {
       })
       .join(
         "",
-      )}</div><section class="card" style="margin-top:24px"><div class="card-head"><h2>ریز حساب اعضا</h2><button class="btn soft" data-action="balances">تسویهٔ گروه</button></div><div class="table-scroll"><table><thead><tr><th>عضو</th><th>واحد</th><th>پرداخت هزینه</th><th>سهم هزینه</th><th>مانده پس از تسویه</th></tr></thead><tbody>${Object.entries(
+      )}</div><section class="card" style="margin-top:24px"><div class="card-head"><h2>ریز حساب اعضا</h2><button class="btn soft" data-action="balances">تسویهٔ گروه</button></div><p class="muted small" style="padding:0 20px">ستون آخر ماندهٔ خالص هر عضو و حساب مستقیم او با دیگران را نشان می‌دهد؛ دکمهٔ «تسویهٔ گروه» برای بستن کل گروه پرداخت‌های کم‌تعدادتری پیشنهاد می‌دهد.</p><div class="table-scroll"><table><thead><tr><th>عضو</th><th>واحد</th><th>پرداخت هزینه</th><th>سهم هزینه</th><th>ماندهٔ خالص</th></tr></thead><tbody>${Object.entries(
       b,
     )
       .flatMap(([c, values]) => {
-        const relations = settlementRelations(values, c);
+        const relations = settlementRelations(pairs[c], c);
         return d.members.map(
           (m) =>
             `<tr><td>${esc(m.name)}</td><td>${currencies[c].label}</td><td>${money(
@@ -952,7 +960,7 @@ function balanceModal() {
   const b = balances(S.data.expenses, S.data.settlements);
   showModal(
     "با پرداخت‌های کمتر تسویه کنید",
-    `<p class="muted small">این پیشنهادها ماندهٔ هر فرد را حفظ می‌کنند. فقط پرداختی را ثبت کنید که واقعاً انجام شده است.</p>${
+    `<p class="muted small">این پیشنهادها برای بستن کل گروه با کمترین تعداد پرداخت است و ممکن است با بدهی مستقیم هر فرد متفاوت باشد؛ ماندهٔ خالص همه حفظ می‌شود. فقط پرداختی را ثبت کنید که واقعاً انجام شده است.</p>${
       Object.entries(b)
         .map(
           ([c, v]) =>

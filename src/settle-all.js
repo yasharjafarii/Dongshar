@@ -1,6 +1,6 @@
 import { overview } from "./overview.js";
 import { itemList } from "./items.js";
-import { balances, simplify } from "../public/ledger.js";
+import { directPairs } from "../public/ledger.js";
 async function plan(ctx, key) {
   const { env, user, one, all, fail, digest } = ctx,
     revision = (await one(env, "SELECT value FROM ledger_revision WHERE id=1"))
@@ -43,7 +43,7 @@ async function plan(ctx, key) {
       payers: JSON.parse(e.payers),
       allocations: JSON.parse(e.allocations),
     }));
-    const bs = balances(
+    const pairs = directPairs(
       es,
       await all(
         env,
@@ -51,20 +51,8 @@ async function plan(ctx, key) {
         g.id,
       ),
     );
-    for (const [c, b] of Object.entries(bs)) {
-      let delta = 0;
-      for (let i = 0; i < 201; i++) {
-        const t = simplify(b).find(
-          (t) =>
-            (t.sender === self.id && t.receiver === g.participant_id) ||
-            (t.receiver === self.id && t.sender === g.participant_id),
-        );
-        if (!t) break;
-        if (i === 200) fail("محاسبهٔ تسویه کامل نشد", 409);
-        b[t.sender] += t.amount;
-        b[t.receiver] -= t.amount;
-        delta += t.receiver === self.id ? t.amount : -t.amount;
-      }
+    for (const [c, matrix] of Object.entries(pairs)) {
+      const delta = matrix?.[self.id]?.[g.participant_id] || 0;
       if (delta)
         rows.push({
           scope: "group",

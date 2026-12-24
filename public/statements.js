@@ -41,7 +41,7 @@ export async function renderPublicStatement(token) {
         ),
       transferList = (transfers) => {
         const items = transferItems(transfers);
-        return `<div class="statement-transfers"><h3>پیشنهاد تسویه برای شما</h3>${
+        return `<div class="statement-transfers"><h3>حساب مستقیم شما با اعضای گروه</h3>${
           items.length
             ? `<ul>${items
                 .map(
@@ -53,7 +53,7 @@ export async function renderPublicStatement(token) {
                     }</li>`,
                 )
                 .join("")}</ul>`
-            : '<p class="small muted">در حال حاضر پیشنهاد پرداختی برای شما در این بخش نیست.</p>'
+            : '<p class="small muted">در حال حاضر حساب مستقیم شما با اعضای این گروه تسویه است.</p>'
         }</div>`;
       };
     const allTransfers = {};
@@ -103,8 +103,8 @@ export async function renderPublicStatement(token) {
               s.kind === "group"
                 ? `<p class="notice">${
                     isGroupLink
-                      ? "پیشنهاد تسویه بر اساس ساده‌سازی بدهی‌های همهٔ اعضای گروه محاسبه شده و فقط پرداخت‌هایی را نشان می‌دهد که به شما مربوط است. ردیف‌ها فقط هزینه‌ها و پرداخت‌های مشترک شما با فرستندهٔ لینک را نشان می‌دهند؛ جمع آن‌ها لزوماً برابر ماندهٔ شما در گروه نیست. حساب، یادداشت‌ها و ریز تراکنش‌های سایر اعضا نمایش داده نمی‌شود."
-                      : "ماندهٔ این بخش، پیشنهاد تسویه بین شما و فرستنده پس از ساده‌سازی بدهی‌های کل گروه است. ردیف‌ها فقط هزینه‌های مشترک این دو نفر و پرداخت‌های بین آن‌ها را نشان می‌دهند؛ جمع ردیف‌ها لزوماً برابر این پیشنهاد نیست. حساب سایر اعضا نمایش داده نمی‌شود."
+                      ? "این بخش ماندهٔ خالص شما در گروه و حساب مستقیم شما با هر عضو را بر اساس هزینه‌ها و تسویه‌های ثبت‌شده نشان می‌دهد؛ بدهی یک عضو به شما به‌خاطر بدهی شخص سوم به او تغییر داده نمی‌شود. ردیف‌ها فقط هزینه‌ها و پرداخت‌های مشترک شما با فرستندهٔ لینک را نشان می‌دهند؛ جمع آن‌ها لزوماً برابر ماندهٔ شما در گروه نیست. حساب، یادداشت‌ها، رسیدها و ریز تراکنش‌های سایر اعضا نمایش داده نمی‌شود."
+                      : "ماندهٔ این بخش، حساب مستقیم شما و فرستنده پس از هزینه‌های مشترک و تسویه‌های بین شماست. ردیف‌ها فقط هزینه‌های مشترک این دو نفر و پرداخت‌های بین آن‌ها را نشان می‌دهند؛ در هزینه‌های چندنفره جمع ردیف‌ها ممکن است با ماندهٔ مستقیم برابر نباشد. حساب سایر اعضا نمایش داده نمی‌شود."
                   }</p>`
                 : ""
             }${s.rows.map((e) => `<article class="statement-row"><div class="between"><h3>${esc(e.title)}</h3><strong>${amount(e.total, e.currency)}</strong></div><p class="small muted">${displayDay(e.date)} · ${e.kind === "expense" ? "هزینهٔ مشترک" : "پرداخت / تسویه"}</p><div class="statement-details"><div>پرداخت شما: ${amount(e.viewer_paid, e.currency)}</div><div>پرداخت ${esc(d.host_name)}: ${amount(e.host_paid, e.currency)}</div>${e.kind === "expense" ? `<div>سهم شما: ${amount(e.viewer_share, e.currency)}</div><div>سهم ${esc(d.host_name)}: ${amount(e.host_share, e.currency)}</div>` : ""}</div>${e.note ? `<p class="wrap small">${esc(e.note)}</p>` : ""}</article>`).join("") || '<p class="empty small">تراکنش مشترکی در این بخش ثبت نشده است.</p>'}</div></section>`,
@@ -127,7 +127,7 @@ export function createStatementUI(ctx) {
       r = await api("/statements?" + q);
     showModal(
       "لینک مشاهدهٔ صورتحساب",
-      `<p>دوستتان با این لینک بدون ورود یا عضویت، فقط حساب مرتبط با شما را می‌بیند و نمی‌تواند چیزی تغییر دهد.</p><div class="notice">${value.scope === "person" ? "حساب شخصی و بخش دونفرهٔ گروه‌های مشترک این دوست در گزارش می‌آید." : "صورتحساب عضو انتخاب‌شده در گروه، همراه با نام کسانی که برای تسویه باید به آن‌ها بپردازد یا از آن‌ها طلب دارد، نمایش داده می‌شود؛ ریز ردیف‌ها فقط هزینه‌های مشترک او با فرستندهٔ لینک است. یادداشت خصوصی مخاطب، رسیدها، نظرها و حساب سایر اعضا نمایش داده نمی‌شود."} دارندهٔ لینک می‌تواند آن را باز کند؛ فقط برای همان شخص بفرستید.</div>${r.links.map((l) => `<div class="between"><span class="small">لینک فعال تا ${day(new Date(l.expires).toISOString())}</span><button class="btn danger" data-action="statement-revoke" data-id="${l.id}">باطل کردن لینک</button></div>`).join("")}<div class="field"><label for="statement-days">اعتبار لینک</label><select id="statement-days"><option value="7">۷ روز</option><option value="30" selected>۳۰ روز</option><option value="90">۹۰ روز</option></select></div><p class="help">ساخت لینک جدید، لینک قبلی همین گزارش را باطل می‌کند.</p><div class="form-actions"><button class="btn secondary" data-action="close">بستن</button><button class="btn primary" data-action="statement-create">ساخت لینک فقط‌خواندنی</button></div>`,
+      `<p>دوستتان با این لینک بدون ورود یا عضویت، فقط حساب مرتبط با شما را می‌بیند و نمی‌تواند چیزی تغییر دهد.</p><div class="notice">${value.scope === "person" ? "حساب شخصی و حساب مستقیم این دوست در گروه‌های مشترک (پس از هزینه‌های مشترک و تسویه‌های بین شما دو نفر) در گزارش می‌آید." : "صورتحساب عضو انتخاب‌شده در گروه، همراه با نام کسانی که حساب مستقیم با آن‌ها دارد، نمایش داده می‌شود؛ ریز ردیف‌ها فقط هزینه‌های مشترک او با فرستندهٔ لینک است. یادداشت خصوصی مخاطب، رسیدها، نظرها و حساب سایر اعضا نمایش داده نمی‌شود."} دارندهٔ لینک می‌تواند آن را باز کند؛ فقط برای همان شخص بفرستید.</div>${r.links.map((l) => `<div class="between"><span class="small">لینک فعال تا ${day(new Date(l.expires).toISOString())}</span><button class="btn danger" data-action="statement-revoke" data-id="${l.id}">باطل کردن لینک</button></div>`).join("")}<div class="field"><label for="statement-days">اعتبار لینک</label><select id="statement-days"><option value="7">۷ روز</option><option value="30" selected>۳۰ روز</option><option value="90">۹۰ روز</option></select></div><p class="help">ساخت لینک جدید، لینک قبلی همین گزارش را باطل می‌کند.</p><div class="form-actions"><button class="btn secondary" data-action="close">بستن</button><button class="btn primary" data-action="statement-create">ساخت لینک فقط‌خواندنی</button></div>`,
     );
   }
   async function click(el) {
@@ -140,7 +140,7 @@ export function createStatementUI(ctx) {
       const self = S.data.group.my_member_id || S.user.id;
       showModal(
         "صورتحساب کدام عضو؟",
-        `<p class="muted small">عضو موردنظر را انتخاب کنید؛ در لینک او فقط حساب خودش و نام کسانی که باید با آن‌ها تسویه کند دیده می‌شود.</p>${
+        `<p class="muted small">عضو موردنظر را انتخاب کنید؛ در لینک او فقط حساب خودش و نام کسانی که حساب مستقیم با آن‌ها دارد دیده می‌شود.</p>${
           S.data.members
             .filter((m) => m.id !== self)
             .map(

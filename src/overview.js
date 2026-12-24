@@ -1,4 +1,4 @@
-import { balances, simplify } from "../public/ledger.js";
+import { directPairs } from "../public/ledger.js";
 
 function indexBy(rows, key) {
   const index = new Map();
@@ -91,7 +91,7 @@ export async function overview({ env, user, all }) {
   for (const [gid, ps] of participantsByGroup) {
     const self = ps.find((p) => p.user_id === user.id);
     if (!self) continue;
-    const groupBalances = balances(
+    const pairs = directPairs(
       (expensesByGroup.get(gid) || []).map((e) => ({
         ...e,
         allocations: JSON.parse(e.allocations),
@@ -99,18 +99,7 @@ export async function overview({ env, user, all }) {
       })),
       paymentsByGroup.get(gid) || [],
     );
-    const currencies = Object.keys(groupBalances);
-    const byMember = new Map();
-    for (const currency of currencies) {
-      for (const { sender, receiver, amount } of simplify(groupBalances[currency])) {
-        if (sender !== self.id && receiver !== self.id) continue;
-        const owedToSelf = receiver === self.id;
-        const peer = owedToSelf ? sender : receiver;
-        if (!byMember.has(peer)) byMember.set(peer, {});
-        const amounts = byMember.get(peer);
-        amounts[currency] = (amounts[currency] || 0) + (owedToSelf ? amount : -amount);
-      }
-    }
+    const currencies = Object.keys(pairs);
     for (const member of ps) {
       if (member.id === self.id) continue;
       const key = member.user_id
@@ -118,8 +107,8 @@ export async function overview({ env, user, all }) {
           : accountKeys.get(member.contact_id) ||
             "contact:" + (member.contact_id || gid + ":" + member.id),
         values = {};
-      const amounts = byMember.get(member.id);
-      for (const c of currencies) values[c] = amounts?.[c] || 0;
+      for (const c of currencies)
+        values[c] = pairs[c]?.[self.id]?.[member.id] || 0;
       if (member.removed && !Object.values(values).some(Boolean)) continue;
       const p = person(key, member.display_name);
       p.archived = false;

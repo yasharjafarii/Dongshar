@@ -1,46 +1,35 @@
-import { balances, simplify } from "../public/ledger.js";
+import { balances, directPairs } from "../public/ledger.js";
 
 function viewerGroupSummary(expenses, settlements, names, viewerId) {
   const net = {},
-    transfers = {};
-  for (const [c, b] of Object.entries(balances(expenses, settlements))) {
-    net[c] = b[viewerId] || 0;
-    transfers[c] = simplify(b).flatMap((p) => {
-      if (p.sender === viewerId)
-        return [
-          {
-            direction: "owes",
-            counterparty: names.get(p.receiver) || "عضو گروه",
-            amount: p.amount,
-          },
-        ];
-      if (p.receiver === viewerId)
-        return [
-          {
-            direction: "owed",
-            counterparty: names.get(p.sender) || "عضو گروه",
-            amount: p.amount,
-          },
-        ];
-      return [];
-    });
+    transfers = {},
+    totals = balances(expenses, settlements),
+    pairs = directPairs(expenses, settlements);
+  for (const c of new Set([...Object.keys(totals), ...Object.keys(pairs)])) {
+    net[c] = totals[c]?.[viewerId] || 0;
+    transfers[c] = Object.entries(pairs[c]?.[viewerId] || {})
+      .filter(([, n]) => n)
+      .sort(
+        (a, b) =>
+          Math.abs(b[1]) - Math.abs(a[1]) ||
+          String(names.get(a[0]) || "").localeCompare(
+            String(names.get(b[0]) || ""),
+            "fa",
+          ),
+      )
+      .map(([other, n]) => ({
+        direction: n > 0 ? "owed" : "owes",
+        counterparty: names.get(other) || "عضو گروه",
+        amount: Math.abs(n),
+      }));
   }
   return { net, transfers };
 }
 function pairBalance(expenses, settlements, host, viewer) {
-  const out = {};
-  for (const [c, b] of Object.entries(balances(expenses, settlements))) {
-    out[c] = simplify(b).reduce(
-      (n, p) =>
-        n +
-        (p.sender === host && p.receiver === viewer
-          ? p.amount
-          : p.sender === viewer && p.receiver === host
-            ? -p.amount
-            : 0),
-      0,
-    );
-  }
+  const out = {},
+    pairs = directPairs(expenses, settlements);
+  for (const [c, matrix] of Object.entries(pairs))
+    out[c] = matrix?.[viewer]?.[host] || 0;
   return out;
 }
 export async function reportData(ctx, link) {
@@ -198,7 +187,7 @@ export async function reportData(ctx, link) {
         kind: "group",
         balances: pairBalance(es, ps, g.host_id, g.viewer_id),
         rows,
-        basis: "simplified-group",
+        basis: "direct-ledger",
       };
       if (link.scope === "group") {
         const names = new Map(

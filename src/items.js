@@ -1,5 +1,5 @@
 import { overview } from "./overview.js";
-import { balances, simplify } from "../public/ledger.js";
+import { directPairs } from "../public/ledger.js";
 export async function itemList(ctx, key, selectedPerson) {
   const { env, user, all, fail } = ctx,
     p =
@@ -73,7 +73,7 @@ export async function itemList(ctx, key, selectedPerson) {
     if (!self) continue;
     const rows = expensesByGroup.get(g.id) || [];
     for (const e of rows) {
-      const b = balances(
+      const pairs = directPairs(
           [
             {
               ...e,
@@ -82,12 +82,13 @@ export async function itemList(ctx, key, selectedPerson) {
             },
           ],
           [],
-        )[e.currency],
-        pair = simplify(b).find(
-          (t) =>
-            (t.sender === self.id && t.receiver === g.participant_id) ||
-            (t.receiver === self.id && t.sender === g.participant_id),
-        );
+        ),
+        amount = pairs[e.currency]?.[self.id]?.[g.participant_id] || 0,
+        pair = amount
+          ? amount > 0
+            ? { sender: g.participant_id, receiver: self.id, amount }
+            : { sender: self.id, receiver: g.participant_id, amount: -amount }
+          : null;
       if (!pair) continue;
       const k =
         "group:" + e.id + ":" + [pair.sender, pair.receiver].sort().join(":");
