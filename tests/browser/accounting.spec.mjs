@@ -101,12 +101,13 @@ test("Group account shows direct member debts while settlement modal keeps optio
   ).toBeVisible();
 
   await page.locator(".groupnav").filter({ hasText: "سفر مستقیم" }).click();
-  await page.getByRole("button", { name: "مشاهده و تسویه" }).click();
+  await page.getByRole("button", { name: /بالانس حساب/ }).click();
   const dialog = page.locator("#modal");
-  await expect(dialog).toContainText("با پرداخت‌های کمتر تسویه کنید");
+  await expect(dialog).toContainText("بالانس حساب گروه");
   await expect(dialog).toContainText(
-    "ممکن است با بدهی مستقیم هر فرد متفاوت باشد",
+    "ممکن است طرف پرداخت با بدهی مستقیم فرق کند",
   );
+  await expect(dialog).toContainText("کمترین تعداد پرداخت برای این ارز");
   const suggested = dialog.locator(".expense-row").filter({
     hasText: "یاشار به آرش",
   });

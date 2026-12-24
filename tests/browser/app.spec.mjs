@@ -107,7 +107,7 @@ test("Two friends register, join, split a bill, comment, settle and export", asy
     "حساب دقیق است، ممنون!",
   );
   await friend.getByRole("button", { name: "بستن", exact: true }).click();
-  await friend.getByRole("button", { name: "مشاهده و تسویه" }).click();
+  await friend.getByRole("button", { name: /بالانس حساب/ }).click();
   await friend.getByRole("button", { name: "ثبت", exact: true }).click();
   await friend
     .getByRole("button", { name: "پرداخت انجام شده؛ ثبت کن" })

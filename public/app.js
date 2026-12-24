@@ -15,7 +15,7 @@ import {
   latin,
   split,
   balances,
-  simplify,
+  minimizeTransfers,
   directPairs,
 } from "./ledger.js";
 const $ = (s, root = document) => root.querySelector(s),
@@ -534,7 +534,7 @@ function renderContent() {
       })
       .join(
         "",
-      )}${g.owner === S.user.id && !g.archived ? '<button class="invite-card" data-action="group-add-friend">+ افزودن از دوستان من</button>' : ""}<button class="invite-card" data-action="invite">دعوت با لینک عضویت</button><button class="invite-card" data-action="statement-group">لینک مشاهدهٔ حساب عضو</button></div></section><section class="settle-card"><div class="art">${icon("check")}</div><h3>وقت صاف کردن حساب‌هاست؟</h3><p>با ساده‌سازی بدهی‌ها، جمع را با پرداخت‌های کمتری تسویه کنید.</p><button class="btn primary" data-action="balances">مشاهده و تسویه ${icon("arrow")}</button></section></aside></div>`;
+      )}${g.owner === S.user.id && !g.archived ? '<button class="invite-card" data-action="group-add-friend">+ افزودن از دوستان من</button>' : ""}<button class="invite-card" data-action="invite">دعوت با لینک عضویت</button><button class="invite-card" data-action="statement-group">لینک مشاهدهٔ حساب عضو</button></div></section><section class="settle-card"><div class="art">${icon("check")}</div><h3>بالانس حساب گروه</h3><p>مشخص کنید هر نفر برای تسویهٔ گروه به چه کسی چقدر بپردازد؛ پرداخت‌های پیشنهادی کم‌تعداد هستند.</p><button class="btn primary" data-action="balances">بالانس حساب ${icon("arrow")}</button></section></aside></div>`;
   renderList();
 }
 function renderList() {
@@ -959,19 +959,21 @@ function updateSplit() {
 function balanceModal() {
   const b = balances(S.data.expenses, S.data.settlements);
   showModal(
-    "با پرداخت‌های کمتر تسویه کنید",
-    `<p class="muted small">این پیشنهادها برای بستن کل گروه با کمترین تعداد پرداخت است و ممکن است با بدهی مستقیم هر فرد متفاوت باشد؛ ماندهٔ خالص همه حفظ می‌شود. فقط پرداختی را ثبت کنید که واقعاً انجام شده است.</p>${
+    "بالانس حساب گروه",
+    `<p class="muted small">پیشنهاد پرداخت‌های کم‌تعداد برای بستن حساب کل گروه؛ ممکن است طرف پرداخت با بدهی مستقیم فرق کند، ولی ماندهٔ خالص هر عضو حفظ می‌شود. برای هر ارز جدا محاسبه شده است. این‌ها فقط پیشنهادند؛ فقط پرداخت واقعی را ثبت کنید.</p>${
       Object.entries(b)
         .map(
-          ([c, v]) =>
-            `<h3 style="margin-top:22px">${currencies[c].label}</h3>${
-              simplify(v)
+          ([c, v]) => {
+            const plan = minimizeTransfers(v);
+            return `<h3 style="margin-top:22px">${currencies[c].label}</h3>${plan.exact ? '<p class="help">کمترین تعداد پرداخت برای این ارز</p>' : '<p class="help">پیشنهاد پرداخت‌های کم‌تعداد برای گروه بزرگ</p>'}${
+              plan.transfers
                 .map(
                   (p) =>
                     `<div class="expense-row" style="padding-inline:0"><div class="expense-info"><strong>${esc(memberName(p.sender))} به ${esc(memberName(p.receiver))}</strong><span>پیشنهاد تسویه</span></div><div class="expense-price"><strong>${money(p.amount, c)}</strong></div><button class="btn soft small" data-action="settle" data-sender="${p.sender}" data-receiver="${p.receiver}" data-currency="${c}" data-amount="${p.amount}">ثبت</button></div>`,
                 )
                 .join("") || '<p class="positive small">حساب‌ها تسویه است ✓</p>'
-            }`,
+            }`;
+          },
         )
         .join("") || empty("حسابی باز نمانده", "از لحظه‌های مشترک لذت ببرید.")
     }<button class="btn secondary" style="margin-top:20px" data-action="settle">ثبت پرداخت دلخواه</button>`,

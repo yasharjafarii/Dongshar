@@ -1,4 +1,4 @@
-import { balances, directPairs } from "../public/ledger.js";
+import { balances, directPairs, minimizeTransfers } from "../public/ledger.js";
 import { overview } from "./overview.js";
 
 function viewerGroupSummary(expenses, settlements, names, viewerId) {
@@ -25,6 +25,22 @@ function viewerGroupSummary(expenses, settlements, names, viewerId) {
       }));
   }
   return { net, transfers };
+}
+function optimizedGroupSummary(expenses, settlements, names, viewerId) {
+  const transfers = {}, exact = {},
+    totals = balances(expenses, settlements);
+  for (const [currency, net] of Object.entries(totals)) {
+    const plan = minimizeTransfers(net);
+    exact[currency] = plan.exact;
+    transfers[currency] = plan.transfers
+      .filter((t) => t.sender === viewerId || t.receiver === viewerId)
+      .map((t) => ({
+        direction: t.sender === viewerId ? "owes" : "owed",
+        counterparty: names.get(t.sender === viewerId ? t.receiver : t.sender) || "عضو گروه",
+        amount: t.amount,
+      }));
+  }
+  return { transfers, exact };
 }
 function pairBalance(expenses, settlements, host, viewer) {
   const out = {},
@@ -251,15 +267,22 @@ export async function reportData(ctx, link) {
         basis: "direct-ledger",
         ...(link.scope === "overview" ? { archived: !!g.archived } : {}),
       };
-      if (link.scope === "group") {
-        const names = new Map(
+       if (link.scope === "group" || link.scope === "overview") {
+         const names = new Map(
             participants
               .filter((p) => p.group_id === g.id)
               .map((p) => [p.id, p.name]),
-          ),
-          summary = viewerGroupSummary(es, ps, names, g.viewer_id);
-        section.balances = summary.net;
-        section.transfers = summary.transfers;
+           ),
+           summary = viewerGroupSummary(es, ps, names, g.viewer_id);
+         const optimized = optimizedGroupSummary(es, ps, names, g.viewer_id);
+         section.optimized_transfers = optimized.transfers;
+         section.optimization_exact = optimized.exact;
+         if (link.scope === "group") {
+           section.balances = summary.net;
+           section.transfers = summary.transfers;
+         } else {
+           section.balances = summary.net;
+         }
       }
       sections.push(section);
     }

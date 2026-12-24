@@ -116,6 +116,43 @@ export function simplify(balance) {
   }
   return out;
 }
+// Minimize the number of transfers by partitioning non-zero balances into
+// independent zero-sum components. Each component of k people needs k-1
+// transfers; maximizing the component count gives the global minimum.
+export function minimizeTransfers(balance) {
+  const entries = Object.entries(balance).filter(([, n]) => n);
+  if (entries.length > 12)
+    return { transfers: simplify(balance), exact: false };
+  const n = entries.length;
+  if (!n) return { transfers: [], exact: true };
+  const sums = new Array(1 << n).fill(0);
+  for (let mask = 1; mask < sums.length; mask++) {
+    const bit = mask & -mask;
+    sums[mask] = sums[mask ^ bit] + entries[Math.log2(bit)][1];
+  }
+  const memo = new Map();
+  function partition(mask) {
+    if (!mask) return { count: 0, parts: [] };
+    if (memo.has(mask)) return memo.get(mask);
+    let best = { count: -Infinity, parts: [] };
+    const first = mask & -mask;
+    for (let part = mask; part; part = (part - 1) & mask) {
+      if (!(part & first) || sums[part]) continue;
+      const rest = partition(mask ^ part);
+      if (rest.count + 1 > best.count)
+        best = { count: rest.count + 1, parts: [part, ...rest.parts] };
+    }
+    memo.set(mask, best);
+    return best;
+  }
+  const parts = partition((1 << n) - 1).parts;
+  return {
+    transfers: parts.flatMap((mask) =>
+      simplify(Object.fromEntries(entries.filter((_, i) => mask & (1 << i)))),
+    ),
+    exact: true,
+  };
+}
 // Pairwise ledger for direct debts between people. result[c][a][b] > 0 means
 // b owes a that amount; result[c][b][a] is its exact opposite. Each expense is
 // matched on its own before being added to the running pairwise ledger, so a

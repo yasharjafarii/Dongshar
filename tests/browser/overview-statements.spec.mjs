@@ -62,7 +62,7 @@ test("A friend's account creates one readable link for personal and all group bo
   await page.goto("/");
   await page.locator(".person-card").filter({ hasText: "سارا" }).click();
   await page.getByRole("button", { name: "لینک حساب کلی با سارا" }).click();
-  await expect(page.locator("#modal")).toContainText("همهٔ دفترهای شخصی و گروه‌های مشترک");
+  await expect(page.locator("#modal")).toContainText("در هر گروه مشترک");
   await page.getByRole("button", { name: "ساخت لینک فقط‌خواندنی" }).click();
   const link = await page.locator("#statement-link").inputValue();
   expect(link).toContain("#statement=");
@@ -72,12 +72,10 @@ test("A friend's account creates one readable link for personal and all group bo
   try {
     await publicPage.goto(link);
     await expect(
-      publicPage.getByRole("heading", { name: "سارا، کل حساب شما با یاشار" }),
+      publicPage.getByRole("heading", { name: "سارا، کل حساب شما در گروه‌های مشترک و دفترهای شخصی" }),
     ).toBeVisible();
     await expect(publicPage.locator(".statement-summary")).toContainText("۱۱۰");
-    await expect(publicPage.locator(".statement-summary")).toContainText(
-      "به یاشار بدهکارید",
-    );
+    await expect(publicPage.locator(".statement-summary")).toContainText("در مجموع بدهکارید");
     await expect(publicPage.locator(".statement-section")).toHaveCount(3);
     for (const title of ["سارا", "گروه: سفر اول", "گروه: سفر دوم"])
       await expect(
@@ -94,7 +92,7 @@ test("A friend's account creates one readable link for personal and all group bo
       publicPage.locator(".statement-section").filter({
         has: publicPage.getByRole("heading", { name: "گروه: سفر دوم" }),
       }),
-    ).toContainText("از یاشار طلبکارید");
+    ).toContainText("یاشار به شما بدهکار است");
     await expect(publicPage.getByText("PRIVATE_CONTACT_NOTE")).toHaveCount(0);
     await expect(publicPage.getByText("PRIVATE_ENTRY_NOTE")).toHaveCount(0);
     await publicPage
@@ -103,6 +101,13 @@ test("A friend's account creates one readable link for personal and all group bo
       .locator(".statement-rows summary")
       .click();
     await expect(publicPage.getByRole("heading", { name: "قرض" })).toBeVisible();
+    await publicPage.setViewportSize({ width: 390, height: 844 });
+    await expect(publicPage.locator(".statement-page")).toBeVisible();
+    expect(
+      await publicPage.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      ),
+    ).toBe(true);
     expect(errors).toEqual([]);
   } finally {
     await publicPage.close();
@@ -115,7 +120,7 @@ test("A friend's account creates one readable link for personal and all group bo
     .filter({ hasText: "سارا" })
     .click();
   await expect(page.locator("#modal")).toContainText(
-    "همهٔ دفترهای شخصی و گروه‌های مشترک",
+    "در هر گروه مشترک",
   );
   await expect(page.locator("#modal")).toContainText("لینک فعال تا");
 });

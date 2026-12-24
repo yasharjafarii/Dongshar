@@ -40,9 +40,9 @@ export async function renderPublicStatement(token) {
         Object.entries(transfers).flatMap(([currency, items]) =>
           (items || []).map((t) => ({ ...t, currency })),
         ),
-      transferList = (transfers) => {
+      transferList = (transfers, title) => {
         const items = transferItems(transfers);
-        return `<div class="statement-transfers"><h3>حساب مستقیم شما با اعضای گروه</h3>${
+        return `<div class="statement-transfers"><h3>${title}</h3>${
           items.length
             ? `<ul>${items
                 .map(
@@ -58,9 +58,13 @@ export async function renderPublicStatement(token) {
         }</div>`;
       };
     const allTransfers = {};
+    const allOptimized = {};
     for (const s of d.sections)
       for (const [c, items] of Object.entries(s.transfers || {}))
         (allTransfers[c] ||= []).push(...items);
+    for (const s of d.sections)
+      for (const [c, items] of Object.entries(s.optimized_transfers || {}))
+        (allOptimized[c] ||= []).push(...items);
     const sums = (bs, groupMode = false, summary = false) =>
       Object.entries(bs)
         .map(
@@ -72,10 +76,16 @@ export async function renderPublicStatement(token) {
                   : n < 0
                     ? "در مجموع به اعضای گروه بدهکارید"
                     : "ماندهٔ خالص شما در این گروه صفر است"
-                : n > 0
-                  ? `از ${esc(d.host_name)} طلبکارید`
-                  : n < 0
-                    ? `به ${esc(d.host_name)} بدهکارید`
+                : isOverviewLink && summary
+                  ? n > 0
+                    ? "در مجموع طلبکارید"
+                    : n < 0
+                      ? "در مجموع بدهکارید"
+                      : "ماندهٔ خالص صفر است؛ جزئیات را ببینید"
+                  : n > 0
+                    ? `از ${esc(d.host_name)} طلبکارید`
+                    : n < 0
+                      ? `به ${esc(d.host_name)} بدهکارید`
                     : summary && isOverviewLink
                       ? "ماندهٔ خالص صفر است؛ دفترها را جدا بررسی کنید"
                       : "این دفتر تسویه است"
@@ -86,13 +96,13 @@ export async function renderPublicStatement(token) {
       `<div class="intro"><span class="pill">فقط مشاهده · بدون نیاز به عضویت</span><h1>${
         isGroupLink
           ? `${esc(d.viewer_name)}، صورتحساب شما در گروه ${esc(groupTitle)}`
-          : `${esc(d.viewer_name)}، ${isOverviewLink ? "کل حساب شما" : "حساب شما"} با ${esc(d.host_name)}`
+          : `${esc(d.viewer_name)}، ${isOverviewLink ? "کل حساب شما در گروه‌های مشترک و دفترهای شخصی" : "حساب شما با " + esc(d.host_name)}`
       }</h1><p class="muted">آخرین وضعیت ثبت‌شده · ${displayDay(d.generated_at)}</p></div><section class="card statement-summary"><h2>${
         isGroupLink
           ? `خلاصهٔ حساب شما در گروه ${esc(groupTitle)}`
-          : `${isOverviewLink ? "جمع حساب شخصی و همهٔ گروه‌ها" : "خلاصهٔ حساب"} با ${esc(d.host_name)}`
-      }</h2>${isOverviewLink ? `<p class="notice">این گزارش فقط حساب شما با ${esc(d.host_name)} را نشان می‌دهد. هر ارز جدا حساب شده است؛ ماندهٔ گروه‌ها حساب مستقیم بین شما دو نفر است، نه بدهی‌های دیگر اعضا. ماندهٔ خالص صفر ممکن است از طلب و بدهی در دفترهای مختلف تشکیل شده باشد.</p>` : ""}${sums(d.balances, isGroupLink, true)}${
-        isGroupLink ? transferList(allTransfers) : ""
+          : isOverviewLink ? "جمع دفترهای شخصی و سهم شما در همهٔ گروه‌های مشترک" : `خلاصهٔ حساب با ${esc(d.host_name)}`
+      }</h2>${isOverviewLink ? `<p class="notice">در دفترهای شخصی حساب شما با ${esc(d.host_name)} و در گروه‌ها حساب شما با همهٔ اعضای همان گروه نمایش داده می‌شود. هر ارز جداست. پیشنهادهای پرداختِ کم‌تعداد ممکن است طرف پرداخت را نسبت به بدهی مستقیم تغییر دهند و تا زمان پرداخت واقعی، تراکنش ثبت‌شده نیستند.</p>` : ""}${sums(d.balances, isGroupLink, true)}${
+        isGroupLink ? transferList(allOptimized, "پیشنهاد پرداخت‌های کم‌تعداد برای شما") + `<details><summary>بدهی و طلب مستقیمِ ثبت‌شده</summary>${transferList(allTransfers, "حساب مستقیم با اعضا")}</details>` : ""
       }</section>${d.sections
         .map(
           (s) =>
@@ -100,14 +110,18 @@ export async function renderPublicStatement(token) {
                s.kind === "group"
                  ? isGroupLink
                    ? "صورتحساب عضو در گروه"
-                   : "حساب مستقیم در گروه"
+                  : isOverviewLink
+                    ? "حساب شما با اعضای گروه"
+                    : "حساب مستقیم در گروه"
                  : "دفتر شخصی"
-            }${isOverviewLink && s.archived ? " · بایگانی‌شده" : ""}</span></div><div class="card-body">${sums(s.balances, isGroupLink && s.kind === "group")}${
+            }${isOverviewLink && s.archived ? " · بایگانی‌شده" : ""}</span></div><div class="card-body">${sums(s.balances, (isGroupLink || isOverviewLink) && s.kind === "group")}${s.kind === "group" && isOverviewLink ? `${transferList(s.optimized_transfers, "پیشنهاد تسویهٔ این گروه با پرداخت‌های کم‌تعداد")}${Object.values(s.optimization_exact || {}).includes(false) ? '<p class="help">برای گروه بزرگ، این یک پیشنهاد کم‌تعداد است و حداقل مطلق تضمین نمی‌شود.</p>' : ""}` : ""}${
               s.kind === "group"
                 ? `<p class="notice">${
                     isGroupLink
                       ? "این بخش ماندهٔ خالص شما در گروه و حساب مستقیم شما با هر عضو را بر اساس هزینه‌ها و تسویه‌های ثبت‌شده نشان می‌دهد؛ بدهی یک عضو به شما به‌خاطر بدهی شخص سوم به او تغییر داده نمی‌شود. ردیف‌ها فقط هزینه‌ها و پرداخت‌های مشترک شما با فرستندهٔ لینک را نشان می‌دهند؛ جمع آن‌ها لزوماً برابر ماندهٔ شما در گروه نیست. حساب، یادداشت‌ها، رسیدها و ریز تراکنش‌های سایر اعضا نمایش داده نمی‌شود."
-                      : "ماندهٔ این بخش، حساب مستقیم شما و فرستنده پس از هزینه‌های مشترک و تسویه‌های بین شماست. ردیف‌ها فقط هزینه‌های مشترک این دو نفر و پرداخت‌های بین آن‌ها را نشان می‌دهند؛ در هزینه‌های چندنفره جمع ردیف‌ها ممکن است با ماندهٔ مستقیم برابر نباشد. حساب سایر اعضا نمایش داده نمی‌شود."
+                      : isOverviewLink
+                        ? "ماندهٔ این گروه سهم خالص شما از همهٔ اعضاست. پیشنهاد بالا برای کم‌کردن تعداد پرداخت‌هاست و ممکن است با بدهی مستقیم متفاوت باشد. ردیف‌ها فقط هزینه‌ها و پرداخت‌های مشترک شما با فرستندهٔ لینک را نشان می‌دهند، نه ریز حساب دیگران."
+                        : "ماندهٔ این بخش، حساب مستقیم شما و فرستنده پس از هزینه‌های مشترک و تسویه‌های بین شماست. ردیف‌ها فقط هزینه‌های مشترک این دو نفر و پرداخت‌های بین آن‌ها را نشان می‌دهند؛ در هزینه‌های چندنفره جمع ردیف‌ها ممکن است با ماندهٔ مستقیم برابر نباشد. حساب سایر اعضا نمایش داده نمی‌شود."
                   }</p>`
                 : ""
             }${isOverviewLink && s.rows.length ? `<details class="statement-rows"><summary>ریز تراکنش‌های این دفتر (${new Intl.NumberFormat("fa-IR").format(s.rows.length)})</summary>` : ""}${s.rows.map((e) => `<article class="statement-row"><div class="between"><h3>${esc(e.title)}</h3><strong>${amount(e.total, e.currency)}</strong></div><p class="small muted">${displayDay(e.date)} · ${e.kind === "expense" ? "هزینهٔ مشترک" : "پرداخت / تسویه"}</p><div class="statement-details"><div>پرداخت شما: ${amount(e.viewer_paid, e.currency)}</div><div>پرداخت ${esc(d.host_name)}: ${amount(e.host_paid, e.currency)}</div>${e.kind === "expense" ? `<div>سهم شما: ${amount(e.viewer_share, e.currency)}</div><div>سهم ${esc(d.host_name)}: ${amount(e.host_share, e.currency)}</div>` : ""}</div>${e.note ? `<p class="wrap small">${esc(e.note)}</p>` : ""}</article>`).join("") || '<p class="empty small">تراکنش مشترکی در این بخش ثبت نشده است.</p>'}${isOverviewLink && s.rows.length ? "</details>" : ""}</div></section>`,
@@ -130,7 +144,7 @@ export function createStatementUI(ctx) {
       r = await api("/statements?" + q);
     showModal(
       "لینک مشاهدهٔ صورتحساب",
-      `<p>دوستتان با این لینک بدون ورود یا عضویت، فقط حساب مرتبط با شما را می‌بیند و نمی‌تواند چیزی تغییر دهد.</p><div class="notice">${value.scope === "overview" ? "جمع حساب شما با این دوست در همهٔ دفترهای شخصی و گروه‌های مشترک، با تفکیک هر دفتر و هر ارز، نمایش داده می‌شود. در گروه‌ها فقط حساب مستقیم شما دو نفر محاسبه می‌شود؛ یادداشت‌های خصوصی، رسیدها، نظرها و حساب اشخاص دیگر دیده نمی‌شود." : value.scope === "person" ? "حساب شخصی و حساب مستقیم این دوست در گروه‌های مشترک (پس از هزینه‌های مشترک و تسویه‌های بین شما دو نفر) در گزارش می‌آید." : "صورتحساب عضو انتخاب‌شده در گروه، همراه با نام کسانی که حساب مستقیم با آن‌ها دارد، نمایش داده می‌شود؛ ریز ردیف‌ها فقط هزینه‌های مشترک او با فرستندهٔ لینک است. یادداشت خصوصی مخاطب، رسیدها، نظرها و حساب سایر اعضا نمایش داده نمی‌شود."} دارندهٔ لینک می‌تواند آن را باز کند؛ فقط برای همان شخص بفرستید.</div>${r.links.map((l) => `<div class="between"><span class="small">لینک فعال تا ${day(new Date(l.expires).toISOString())}</span><button class="btn danger" data-action="statement-revoke" data-id="${l.id}">باطل کردن لینک</button></div>`).join("")}<div class="field"><label for="statement-days">اعتبار لینک</label><select id="statement-days"><option value="7">۷ روز</option><option value="30" selected>۳۰ روز</option><option value="90">۹۰ روز</option></select></div><p class="help">ساخت لینک جدید، لینک قبلی همین گزارش را باطل می‌کند.</p><div class="form-actions"><button class="btn secondary" data-action="close">بستن</button><button class="btn primary" data-action="statement-create">ساخت لینک فقط‌خواندنی</button></div>`,
+      `<p>دوستتان با این لینک بدون ورود یا عضویت، حساب خودش را می‌بیند و نمی‌تواند چیزی تغییر دهد.</p><div class="notice">${value.scope === "overview" ? "در هر گروه مشترک، به او نشان می‌دهیم چقدر و به کدام عضو باید بپردازد یا از کدام عضو بگیرد؛ پیشنهاد پرداخت‌ها برای کم‌شدن تعداد تراکنش‌هاست و ممکن است با بدهی مستقیم فرق کند. جمع گروه‌ها و دفترهای شخصی به تفکیک ارز دیده می‌شود؛ ریز حساب دیگران، یادداشت خصوصی، رسید و نظر نمایش داده نمی‌شود." : value.scope === "person" ? "حساب شخصی و حساب مستقیم این دوست در گروه‌های مشترک (پس از هزینه‌های مشترک و تسویه‌های بین شما دو نفر) در گزارش می‌آید." : "صورتحساب عضو انتخاب‌شده در گروه، با پیشنهاد پرداخت‌های کم‌تعداد و بدهی مستقیم به اعضا نمایش داده می‌شود؛ ریز ردیف‌ها فقط هزینه‌های مشترک او با فرستندهٔ لینک است. یادداشت خصوصی مخاطب، رسیدها، نظرها و ریز حساب سایر اعضا نمایش داده نمی‌شود."} دارندهٔ لینک می‌تواند آن را باز کند؛ فقط برای همان شخص بفرستید.</div>${r.links.map((l) => `<div class="between"><span class="small">لینک فعال تا ${day(new Date(l.expires).toISOString())}</span><button class="btn danger" data-action="statement-revoke" data-id="${l.id}">باطل کردن لینک</button></div>`).join("")}<div class="field"><label for="statement-days">اعتبار لینک</label><select id="statement-days"><option value="7">۷ روز</option><option value="30" selected>۳۰ روز</option><option value="90">۹۰ روز</option></select></div><p class="help">ساخت لینک جدید، لینک قبلی همین گزارش را باطل می‌کند.</p><div class="form-actions"><button class="btn secondary" data-action="close">بستن</button><button class="btn primary" data-action="statement-create">ساخت لینک فقط‌خواندنی</button></div>`,
     );
   }
   async function click(el) {

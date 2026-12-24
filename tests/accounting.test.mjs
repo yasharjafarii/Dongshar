@@ -114,6 +114,15 @@ test("Direct pair debts drive overview, member reports and item settlement", asy
     arashTransfers.find((t) => t.counterparty === "یاشار"),
     { direction: "owed", counterparty: "یاشار", amount: 30 },
   );
+  assert.deepEqual(
+    arashReport.data.sections[0].optimized_transfers.IRT
+      .map((t) => [t.direction, t.counterparty, t.amount])
+      .sort((a, b) => a[1].localeCompare(b[1], "fa")),
+    [
+      ["owed", "یاشار", 45],
+      ["owed", "بهار", 15],
+    ].sort((a, b) => a[1].localeCompare(b[1], "fa")),
+  );
 
   const baharLink = await a("/statements", "POST", {
       scope: "group",
@@ -132,6 +141,9 @@ test("Direct pair debts drive overview, member reports and item settlement", asy
     baharTransfers.find((t) => t.counterparty === "آرش"),
     { direction: "owes", counterparty: "آرش", amount: 30 },
   );
+  assert.deepEqual(baharReport.data.sections[0].optimized_transfers.IRT, [
+    { direction: "owes", counterparty: "آرش", amount: 15 },
+  ]);
 
   // A person-scope statement with Arash shows only the real Arash-Yashar pair
   // balance (30), not the simplified 45 routed through the group.

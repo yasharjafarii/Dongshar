@@ -3,6 +3,29 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync } from "node:fs";
 import { environment, client, register } from "./support/database.mjs";
+import { balances, minimizeTransfers, simplify } from "../public/ledger.js";
+
+test("Balancing finds the true minimum when greedy creates an extra payment", () => {
+  const net = { a: -8, b: -7, c: -5, d: 10, e: 8, f: 2 };
+  assert.equal(simplify(net).length, 5);
+  const plan = minimizeTransfers(net);
+  assert.equal(plan.exact, true);
+  assert.equal(plan.transfers.length, 4);
+  const settled = balances(
+    [],
+    plan.transfers.map((t) => ({ ...t, currency: "IRT" })),
+  ).IRT;
+  for (const [id, value] of Object.entries(net))
+    assert.equal(settled[id], -value);
+  assert.deepEqual(minimizeTransfers({ x: 0 }), {
+    transfers: [],
+    exact: true,
+  });
+  const large = Object.fromEntries(
+    Array.from({ length: 14 }, (_, i) => ["m" + i, i < 7 ? -1 : 1]),
+  );
+  assert.equal(minimizeTransfers(large).exact, false);
+});
 
 test("The overview-link migration preserves existing read-only links", () => {
   const db = new DatabaseSync(":memory:"),
@@ -88,6 +111,13 @@ test("One friend link combines every personal book and direct group balance, sco
       currency: "IRT",
     })
   ).data.id;
+  const thirdAccount = (
+    await host("/people", "POST", {
+      requestId: crypto.randomUUID(),
+      name: "مهسا",
+      currency: "IRT",
+    })
+  ).data.id;
   assert.equal(
     (
       await host(`/people/${sameName}/entries`, "POST", {
@@ -116,7 +146,7 @@ test("One friend link combines every personal book and direct group balance, sco
     ).data.id,
     third = (
       await host(`/groups/${group1}/members`, "POST", {
-        account_id: sameName,
+        account_id: thirdAccount,
       })
     ).data.id;
   assert.equal(
@@ -218,7 +248,7 @@ test("One friend link combines every personal book and direct group balance, sco
   const report = await anon("/public/" + created.data.token);
   assert.equal(report.status, 200);
   assert.equal(report.data.scope, "overview");
-  assert.deepEqual(report.data.balances, { IRT: -70, USD: -3500 });
+  assert.deepEqual(report.data.balances, { IRT: -40, USD: -3500 });
   assert.equal(report.data.viewer_name, "بهار");
   assert.equal(report.data.host_name, "یاشار");
   assert.equal(report.data.sections.length, 4);
@@ -226,7 +256,7 @@ test("One friend link combines every personal book and direct group balance, sco
   for (const [title, kind, balances, archived] of [
     ["بهار", "person", { IRT: -100 }, false],
     ["دفتر دوم بهار", "person", { USD: -2500 }, false],
-    ["سفر", "group", { IRT: 30 }, true],
+    ["سفر", "group", { IRT: 60 }, true],
     ["سفر دوم", "group", { USD: -1000 }, false],
   ]) {
     const { rows, ...section } = byTitle.get(title);
@@ -239,6 +269,15 @@ test("One friend link combines every personal book and direct group balance, sco
   assert.deepEqual(
     byTitle.get("سفر").rows.map((r) => r.title),
     ["شام سه نفره"],
+  );
+  assert.deepEqual(
+    byTitle.get("سفر").optimized_transfers.IRT
+      .map((t) => [t.direction, t.counterparty, t.amount])
+      .sort((a, b) => a[1].localeCompare(b[1], "fa")),
+    [
+      ["owed", "مهسا", 30],
+      ["owed", "یاشار", 30],
+    ].sort((a, b) => a[1].localeCompare(b[1], "fa")),
   );
   const text = JSON.stringify(report.data);
   for (const secret of [
@@ -273,7 +312,7 @@ test("One friend link combines every personal book and direct group balance, sco
   );
   assert.deepEqual(
     (await anon("/public/" + created.data.token)).data.balances,
-    { IRT: -70, USD: -3100 },
+    { IRT: -40, USD: -3100 },
   );
   const replacement = await host("/statements", "POST", scope);
   assert.equal(replacement.status, 200);
