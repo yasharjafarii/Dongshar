@@ -45,6 +45,109 @@ async function seed(page, name, titles) {
   };
 }
 
+test("The group plan updates after an expense and a partial payment and can be turned off", async ({
+  page,
+}) => {
+  const { detail } = await seed(page, "یاشار", ["مهسا"]);
+  const groupButton = page
+    .locator(".groupnav")
+    .filter({ hasText: "سفر آزمایشی" });
+  const settings = page.locator('.nav [data-value="settings"]');
+  const toggle = page.getByRole("checkbox", { name: "ساده‌سازی بدهی‌ها" });
+  const save = page.getByRole("button", { name: "ذخیرهٔ گروه" });
+  const plan = page.getByRole("region", { name: "پیشنهاد تسویهٔ گروه" });
+  await page.goto("/");
+  await groupButton.click();
+  await expect(plan).toHaveCount(0);
+  await settings.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  await save.click();
+  await expect.poll(async () => (await detail()).group.simplify_debts).toBe(1);
+  await groupButton.click();
+  await expect(plan).toContainText("حسابی باز نمانده");
+  await page.getByRole("button", { name: "هزینهٔ جدید" }).click();
+  await page.locator("#expense-title").fill("شام");
+  await page.locator("#amount").fill("300000");
+  await page.locator("#expense-form button[type=submit]").click();
+  await expect(plan).toContainText("مهسا به یاشار");
+  await expect(plan).toContainText("۱۵۰٬۰۰۰");
+  await plan.getByRole("button", { name: "ثبت", exact: true }).click();
+  await page.locator("#settle-amount").fill("50000");
+  await page.locator("#settle-form button[type=submit]").click();
+  await expect(plan).toContainText("۱۰۰٬۰۰۰");
+  expect((await detail()).settlements).toHaveLength(1);
+  await page.reload();
+  await groupButton.click();
+  await expect(plan).toContainText("۱۰۰٬۰۰۰");
+  await settings.click();
+  await toggle.uncheck();
+  await save.click();
+  await expect.poll(async () => (await detail()).group.simplify_debts).toBe(0);
+  await groupButton.click();
+  await expect(plan).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /بالانس حساب/ })).toBeVisible();
+});
+
+test("An open group plan picks up a different member's expense without reloading", async ({
+  page,
+  request,
+}) => {
+  const { group, owner, detail } = await seed(page, "یاشار", []);
+  const path = "/api/groups/" + group.id;
+  const headers = { Origin: "http://127.0.0.1:8787" };
+  const registration = await request.post("/api/auth/register", {
+    headers,
+    data: {
+      name: "مهسا",
+      email: `${crypto.randomUUID()}@test.com`,
+      password: "correct-password-123",
+    },
+  });
+  expect(registration.ok()).toBe(true);
+  const member = (await registration.json()).user;
+  const { name, invite } = (await detail()).group;
+  expect(
+    (await request.post("/api/join", { headers, data: { invite } })).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await page.request.put(path, {
+        headers,
+        data: { name, archived: false, simplify_debts: true },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.clock.install();
+  await page.goto("/");
+  await page.locator(".groupnav").filter({ hasText: name }).click();
+  const plan = page.getByRole("region", { name: "پیشنهاد تسویهٔ گروه" });
+  await expect(plan).toContainText("حسابی باز نمانده");
+  expect(
+    (
+      await request.post(path + "/expenses", {
+        headers,
+        data: {
+          title: "شام",
+          amount: 80000,
+          currency: "IRT",
+          date: "2026-10-02",
+          category: "food",
+          mode: "equal",
+          entries: [
+            { id: owner.id, value: 1 },
+            { id: member.id, value: 1 },
+          ],
+          payers: [{ id: member.id, value: 80000 }],
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.clock.fastForward(65000);
+  await expect(plan).toContainText("یاشار به مهسا");
+  await expect(plan).toContainText("۴۰٬۰۰۰");
+});
+
 test("Editing an expense to add participants redistributes shares automatically", async ({
   page,
 }) => {

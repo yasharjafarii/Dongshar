@@ -534,7 +534,7 @@ function renderContent() {
       })
       .join(
         "",
-      )}${g.owner === S.user.id && !g.archived ? '<button class="invite-card" data-action="group-add-friend">+ افزودن از دوستان من</button>' : ""}<button class="invite-card" data-action="invite">دعوت با لینک عضویت</button><button class="invite-card" data-action="statement-group">لینک مشاهدهٔ حساب عضو</button></div></section><section class="settle-card"><div class="art">${icon("check")}</div><h3>بالانس حساب گروه</h3><p>مشخص کنید هر نفر برای تسویهٔ گروه به چه کسی چقدر بپردازد؛ پرداخت‌های پیشنهادی کم‌تعداد هستند.</p><button class="btn primary" data-action="balances">بالانس حساب ${icon("arrow")}</button></section></aside></div>`;
+      )}${g.owner === S.user.id && !g.archived ? '<button class="invite-card" data-action="group-add-friend">+ افزودن از دوستان من</button>' : ""}<button class="invite-card" data-action="invite">دعوت با لینک عضویت</button><button class="invite-card" data-action="statement-group">لینک مشاهدهٔ حساب عضو</button></div></section>${groupSettlementCard(g, b)}</aside></div>`;
   renderList();
 }
 function renderList() {
@@ -669,7 +669,7 @@ function renderSettings(target) {
     <div class="quick-actions"><button class="btn primary" data-action="account-backup">${icon("file")} دانلود بکاپ کامل</button>
     <button class="btn secondary" data-action="account-restore">ورود از فایل بکاپ</button></div>
     <span id="backup-status" role="status"></span></div></section>`;
-  target.innerHTML = `<div class="intro"><h1>تنظیمات</h1><p>حساب شما و تنظیمات گروه جاری.</p></div>${securityUI.panel()}${backupPanel}<section class="card theme-settings"><h2>ظاهر برنامه</h2>${peopleUI.themePicker()}</section><div class="content-grid"><section class="card"><div class="card-head"><h2>پروفایل من</h2></div><div class="card-body"><form id="profile-form"><div class="field"><label for="profile-name">نام نمایشی</label><input id="profile-name" name="name" value="${esc(S.user.name)}" required maxlength="60"></div><p class="muted small">${esc(S.user.email)}</p>${actions("ذخیرهٔ نام")}</form></div></section>${g ? `<section class="card"><div class="card-head"><h2>گروه ${esc(g.name)}</h2></div><div class="card-body">${g.owner === S.user.id ? `<form id="group-settings"><div class="field"><label for="group-name">نام گروه</label><input id="group-name" name="name" value="${esc(g.name)}" required maxlength="80"></div><label class="flex"><input type="checkbox" name="archived" ${g.archived ? "checked" : ""}> بایگانی گروه</label>${actions("ذخیرهٔ گروه")}</form><div class="flex" style="margin-top:15px"><button class="btn secondary" data-action="rotate-invite">باطل کردن لینک دعوت قبلی</button><button class="btn danger" data-action="delete-group" data-id="${g.id}">${icon("trash")} حذف گروه</button></div>` : '<p class="muted small">تنظیمات گروه در اختیار سازندهٔ آن است.</p>'}</div></section>` : ""}</div><div class="notice" style="margin-top:24px">کلید بازیابی را در جای امن نگه دارید. بازیابی ایمیلی پس از تنظیم سرویس ارسال توسط مدیر سایت فعال است. برای نصب روی موبایل، از منوی مرورگر «افزودن به صفحهٔ اصلی» را انتخاب کنید.</div>`;
+  target.innerHTML = `<div class="intro"><h1>تنظیمات</h1><p>حساب شما و تنظیمات گروه جاری.</p></div>${securityUI.panel()}${backupPanel}<section class="card theme-settings"><h2>ظاهر برنامه</h2>${peopleUI.themePicker()}</section><div class="content-grid"><section class="card"><div class="card-head"><h2>پروفایل من</h2></div><div class="card-body"><form id="profile-form"><div class="field"><label for="profile-name">نام نمایشی</label><input id="profile-name" name="name" value="${esc(S.user.name)}" required maxlength="60"></div><p class="muted small">${esc(S.user.email)}</p>${actions("ذخیرهٔ نام")}</form></div></section>${g ? `<section class="card"><div class="card-head"><h2>گروه ${esc(g.name)}</h2></div><div class="card-body">${g.owner === S.user.id ? `<form id="group-settings"><div class="field"><label for="group-name">نام گروه</label><input id="group-name" name="name" value="${esc(g.name)}" required maxlength="80"></div><label class="flex"><input type="checkbox" name="simplify_debts" aria-describedby="simplify-help" ${g.simplify_debts ? "checked" : ""}> ساده‌سازی بدهی‌ها</label><p class="help" id="simplify-help">پیشنهادهای تسویه را بعد از هر خرج یا پرداخت در صفحهٔ گروه نشان بده.</p><label class="flex"><input type="checkbox" name="archived" ${g.archived ? "checked" : ""}> بایگانی گروه</label>${actions("ذخیرهٔ گروه")}</form><div class="flex" style="margin-top:15px"><button class="btn secondary" data-action="rotate-invite">باطل کردن لینک دعوت قبلی</button><button class="btn danger" data-action="delete-group" data-id="${g.id}">${icon("trash")} حذف گروه</button></div>` : '<p class="muted small">تنظیمات گروه در اختیار سازندهٔ آن است.</p>'}</div></section>` : ""}</div><div class="notice" style="margin-top:24px">کلید بازیابی را در جای امن نگه دارید. بازیابی ایمیلی پس از تنظیم سرویس ارسال توسط مدیر سایت فعال است. برای نصب روی موبایل، از منوی مرورگر «افزودن به صفحهٔ اصلی» را انتخاب کنید.</div>`;
 }
 
 function bootstrapPath() {
@@ -956,28 +956,36 @@ function updateSplit() {
       : "مبلغ را وارد کنید تا سهم‌ها محاسبه شوند.";
   }
 }
+function settlementPlan(byCurrency, archived) {
+  const sections = Object.entries(byCurrency).map(([currency, net]) => {
+    const plan = minimizeTransfers(net);
+    const rows = plan.transfers.map((p) =>
+      `<div class="expense-row" style="padding-inline:0"><div class="expense-info"><strong>${esc(memberName(p.sender))} به ${esc(memberName(p.receiver))}</strong><span>پیشنهاد تسویه</span></div><div class="expense-price"><strong>${money(p.amount, currency)}</strong></div><button class="btn soft small" data-action="settle" ${archived ? "disabled" : ""} data-sender="${p.sender}" data-receiver="${p.receiver}" data-currency="${currency}" data-amount="${p.amount}">ثبت</button></div>`,
+    );
+    const caption = plan.exact
+      ? "کمترین تعداد پرداخت برای این ارز"
+      : "پیشنهاد پرداخت‌های کم‌تعداد برای گروه بزرگ";
+    return `<h3 style="margin-top:22px">${currencies[currency].label}</h3>
+      <p class="help">${caption}</p>
+      ${rows.join("") || '<p class="positive small">حساب‌ها تسویه است ✓</p>'}`;
+  });
+  return `<p class="muted small">پیشنهاد پرداخت‌های کم‌تعداد برای بستن حساب کل گروه؛ ممکن است طرف پرداخت با بدهی مستقیم فرق کند، ولی ماندهٔ خالص هر عضو حفظ می‌شود. برای هر ارز جدا محاسبه شده است. این‌ها فقط پیشنهادند؛ فقط پرداخت واقعی را ثبت کنید.</p>
+    ${sections.join("") || empty("حسابی باز نمانده", "از لحظه‌های مشترک لذت ببرید.")}
+    <button class="btn secondary" style="margin-top:20px" data-action="settle" ${archived ? "disabled" : ""}>ثبت پرداخت دلخواه</button>`;
+}
+
+function groupSettlementCard(group, b) {
+  if (!group.simplify_debts)
+    return `<section class="settle-card"><div class="art">${icon("check")}</div><h3>بالانس حساب گروه</h3><p>مشخص کنید هر نفر برای تسویهٔ گروه به چه کسی چقدر بپردازد؛ پرداخت‌های پیشنهادی کم‌تعداد هستند.</p><button class="btn primary" data-action="balances">بالانس حساب ${icon("arrow")}</button></section>`;
+  return `<section class="card" aria-labelledby="group-plan-title">
+    <div class="card-head"><h2 id="group-plan-title">پیشنهاد تسویهٔ گروه</h2></div>
+    <div class="card-body">${settlementPlan(b, group.archived)}</div>
+  </section>`;
+}
+
 function balanceModal() {
   const b = balances(S.data.expenses, S.data.settlements);
-  showModal(
-    "بالانس حساب گروه",
-    `<p class="muted small">پیشنهاد پرداخت‌های کم‌تعداد برای بستن حساب کل گروه؛ ممکن است طرف پرداخت با بدهی مستقیم فرق کند، ولی ماندهٔ خالص هر عضو حفظ می‌شود. برای هر ارز جدا محاسبه شده است. این‌ها فقط پیشنهادند؛ فقط پرداخت واقعی را ثبت کنید.</p>${
-      Object.entries(b)
-        .map(
-          ([c, v]) => {
-            const plan = minimizeTransfers(v);
-            return `<h3 style="margin-top:22px">${currencies[c].label}</h3>${plan.exact ? '<p class="help">کمترین تعداد پرداخت برای این ارز</p>' : '<p class="help">پیشنهاد پرداخت‌های کم‌تعداد برای گروه بزرگ</p>'}${
-              plan.transfers
-                .map(
-                  (p) =>
-                    `<div class="expense-row" style="padding-inline:0"><div class="expense-info"><strong>${esc(memberName(p.sender))} به ${esc(memberName(p.receiver))}</strong><span>پیشنهاد تسویه</span></div><div class="expense-price"><strong>${money(p.amount, c)}</strong></div><button class="btn soft small" data-action="settle" data-sender="${p.sender}" data-receiver="${p.receiver}" data-currency="${c}" data-amount="${p.amount}">ثبت</button></div>`,
-                )
-                .join("") || '<p class="positive small">حساب‌ها تسویه است ✓</p>'
-            }`;
-          },
-        )
-        .join("") || empty("حسابی باز نمانده", "از لحظه‌های مشترک لذت ببرید.")
-    }<button class="btn secondary" style="margin-top:20px" data-action="settle">ثبت پرداخت دلخواه</button>`,
-  );
+  showModal("بالانس حساب گروه", settlementPlan(b, S.data.group.archived));
 }
 function settleForm(data = {}) {
   if (!guard()) return;
@@ -1746,6 +1754,7 @@ document.addEventListener("submit", async (event) => {
       await api("/groups/" + S.selected, "PUT", {
         name: f.get("name"),
         archived: !!f.get("archived"),
+        simplify_debts: f.has("simplify_debts"),
       });
       toast("تنظیمات ذخیره شد");
       await refresh();
@@ -1944,6 +1953,12 @@ function registerServiceWorker() {
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) autoRefreshIfStale();
 });
+// Local writes already refresh immediately. Pick up other members' changes
+// while they share this view, using the existing navigation and form guards.
+setInterval(() => {
+  if (S.view === "group" && S.data?.group.simplify_debts && !document.hidden &&
+      navigator.onLine && !pendingCount) autoRefreshIfStale(5000);
+}, 60000);
 window.addEventListener("offline", () =>
   toast("اتصال قطع شد؛ برای ثبت و دریافت حساب‌ها دوباره آنلاین شوید."),
 );

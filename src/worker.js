@@ -629,12 +629,15 @@ async function api(request, env) {
   }
   if (!sub && method === "PUT") {
     if (group.owner !== user.id) fail("فقط سازندهٔ گروه دسترسی دارد", 403);
+    if (b.simplify_debts !== undefined && typeof b.simplify_debts !== "boolean")
+      fail("گزینهٔ ساده‌سازی بدهی‌ها نامعتبر است", 400);
     await env.DB.batch([
       stmt(
         env,
-        "UPDATE groups SET name=?,archived=? WHERE id=?",
+        "UPDATE groups SET name=?,archived=?,simplify_debts=COALESCE(?,simplify_debts) WHERE id=?",
         str(b.name, 80),
         b.archived ? 1 : 0,
+        b.simplify_debts === undefined ? null : Number(b.simplify_debts),
         g,
       ),
       audit(

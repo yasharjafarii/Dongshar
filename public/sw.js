@@ -1,6 +1,6 @@
 // Only public, immutable release files enter this cache. Never cache API data.
-const CACHE = "dong-shell-v14-de0d27484df24694";
-const CORE = ["/","/assets/app-d8c62fa9a4f4436d.js","/assets/app-9fb489c63f686233.css"];
+const CACHE = "dong-shell-v14-08938d6a1c1bbc0c";
+const CORE = ["/","/assets/app-a9e3840b7c025969.js","/assets/app-9fb489c63f686233.css"];
 const OPTIONAL = [
   "/icon.svg", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png",
   "/apple-touch-icon.png", "/favicon-32.png",
