@@ -178,6 +178,7 @@ test("Transfer clones books, carries item settlements and receipts, and is atomi
     .id;
   const guest = (await a(`/groups/${g}/members`, "POST", { account_id: book }))
     .data.id;
+  await a("/groups/" + g, "PUT", { name: "سفر", archived: false, simplify_debts: true });
   const expense = await a(`/groups/${g}/expenses`, "POST", {
     title: "شام",
     amount: 200,
@@ -223,6 +224,7 @@ test("Transfer clones books, carries item settlements and receipts, and is atomi
   assert.equal((await b("/backup/restore", "POST", file)).data.duplicate, true);
   const copy = (await b("/backup")).data.data;
   const clonedGroup = copy.groups.find((row) => row.id !== existing);
+  assert.equal(clonedGroup.simplify_debts, 1);
   assert.notEqual(clonedGroup.id, g);
   assert.equal((await a("/groups/" + clonedGroup.id)).status, 404);
   assert.equal(copy.expenses[0].receipt, file.data.expenses[0].receipt);
@@ -330,11 +332,14 @@ test("Backup restores when a shared personal account also backs a guest in a gro
   assert.equal((await peer("/people/join", "POST", { invite })).status, 200);
   assert.equal(peerUser.id, (await peer("/me")).data.user.id);
   const backup = (await owner("/backup")).data;
+  // Version 1 backups taken before the preference existed omit the field.
+  delete backup.data.groups[0].simplify_debts;
   const restored = await destination("/backup/restore", "POST", backup);
   assert.equal(restored.status, 200, JSON.stringify(restored.data));
   assert.equal(restored.data.duplicate, false);
   const copy = (await destination("/backup")).data.data;
   assert.equal(copy.groups.length, 1);
+  assert.equal(copy.groups[0].simplify_debts, 0);
   assert.equal(copy.group_participants.length, 3);
   assert.equal(
     new Set(copy.group_participants.map((p) => p.contact_id).filter(Boolean))

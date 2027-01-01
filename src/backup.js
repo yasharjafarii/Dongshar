@@ -18,7 +18,7 @@ const closureScope =
 const tables = [
   [
     "groups",
-    "id name emoji currency owner archived defaults created_at",
+    "id name emoji currency owner archived simplify_debts defaults created_at",
     "id IN (SELECT group_id FROM members WHERE user_id=?1)",
   ],
   ["members", "group_id user_id", groupScope],

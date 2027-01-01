@@ -177,6 +177,7 @@ function restoreRows(backup, owner) {
       emoji: text(g.emoji),
       invite: crypto.randomUUID(),
       archived: flag(g.archived),
+      simplify_debts: flag(g.simplify_debts === undefined ? 0 : g.simplify_debts),
       defaults,
       created_at: timestamp(g),
     });
